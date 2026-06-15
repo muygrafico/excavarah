@@ -1,7 +1,7 @@
 (() => {
-  // ── TINT CONTROL ───────────────────────────────────────────────────────────
-  // 0 = invisible, 1 = full intensity
-  const TINT = 0.90;
+  // ── CONTROLS ──────────────────────────────────────────────────────────────
+  const TINT  = 0.2;   // 0 = invisible,  1 = full intensity
+  const SPEED = 0.18;  // 0 = stopped,    1 = full speed
   // ──────────────────────────────────────────────────────────────────────────
 
   const THREE = window.THREE;
@@ -655,7 +655,7 @@
 
   // ── ANIMATION ─────────────────────────────────────────────────────────────
   let cycleT = 0;
-  const CYCLE_SPEED = 0.0014;
+  const CYCLE_SPEED = 0.0014 * SPEED;
 
   function eio(t) { return t < 0.5 ? 2*t*t : -1+(4-2*t)*t; }
   function lerp(a, b, t) { return a + (b-a)*t; }
@@ -715,7 +715,7 @@
     { p: [5,  10,  5],   t: [0, 0.5, 0],  move: 200, hold: 120 }, // top-down
     { p: [4.5, 2.8, 7],  t: [1, 3.5, 0],  move: 180, hold: 130 }, // close — arm focus
     { p: [-10, 4,  8],   t: [0, 1.5, 0],  move: 220, hold: 140 }, // opposite diagonal
-  ];
+  ].map(kf => ({ ...kf, move: Math.round(kf.move / SPEED), hold: Math.round(kf.hold / SPEED) }));
 
   let kfIdx   = 0;
   let kfTimer = 0;

@@ -1,7 +1,7 @@
 (() => {
   // ── TINT CONTROL ───────────────────────────────────────────────────────────
   // 0 = invisible, 1 = full intensity
-  const TINT = 0.9;
+  const TINT = 0.90;
   // ──────────────────────────────────────────────────────────────────────────
 
   const THREE = window.THREE;
@@ -473,13 +473,185 @@
   bucketRod.position.x = 0.85;
   bucketCylGrp.add(bucketRod);
 
-  // ── GROUND ────────────────────────────────────────────────────────────────
-  const groundGeo = new THREE.PlaneGeometry(22, 14, 11, 7);
-  const groundMat = new THREE.LineBasicMaterial({ color: 0x00c8ff, transparent: true, opacity: TINT * 0.1 });
-  const ground = new THREE.LineSegments(new THREE.EdgesGeometry(groundGeo), groundMat);
-  ground.rotation.x = -Math.PI / 2;
+  // ── GROUND GRID ───────────────────────────────────────────────────────────
+  const groundMat = new THREE.LineBasicMaterial({ color: 0x00c8ff, transparent: true, opacity: TINT * 0.12 });
+  const ground = new THREE.GridHelper(28, 28, 0x00c8ff, 0x00c8ff);
+  ground.material = groundMat;
   ground.position.y = -1.22;
   scene.add(ground);
+
+  // ── DECORATIVE 3D ELEMENTS (same renderer, same perspective) ──────────────
+  const decMat  = new THREE.LineBasicMaterial({ color: 0x00c8ff, transparent: true, opacity: TINT * 0.75 });
+  const dimMat3 = new THREE.LineBasicMaterial({ color: 0x00c8ff, transparent: true, opacity: TINT * 0.30 });
+
+  function L(pts, m) {
+    const geo = new THREE.BufferGeometry().setFromPoints(pts.map(p => new THREE.Vector3(p[0],p[1],p[2]||0)));
+    return new THREE.Line(geo, m || decMat);
+  }
+  function LL(pts, m) {
+    const geo = new THREE.BufferGeometry().setFromPoints(pts.map(p => new THREE.Vector3(p[0],p[1],p[2]||0)));
+    return new THREE.LineLoop(geo, m || decMat);
+  }
+  function ringXY(r, segs, m) {
+    const pts = Array.from({length:segs}, (_,i) => {
+      const a = (i/segs)*Math.PI*2;
+      return new THREE.Vector3(Math.cos(a)*r, Math.sin(a)*r, 0);
+    });
+    return new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(pts), m || decMat);
+  }
+  function wRect(x,y,w,h,m) { return LL([[x,y],[x+w,y],[x+w,y+h],[x,y+h]], m); }
+
+  // ── RETICLE RINGS (children of animated groups — follow the machine) ───────
+  // Cab reticle
+  const cabRing = new THREE.Group();
+  cabRing.add(ringXY(1.35, 32, decMat));
+  cabRing.add(ringXY(0.85, 20, dimMat3));
+  for (let i = 0; i < 12; i++) {
+    const a = (i/12)*Math.PI*2, big = i%3===0;
+    const ri = big ? 1.1 : 1.2;
+    cabRing.add(L([[Math.cos(a)*ri,Math.sin(a)*ri],[Math.cos(a)*1.38,Math.sin(a)*1.38]], big?decMat:dimMat3));
+  }
+  cabRing.position.set(0, 0.9, 0);
+  cabRing.rotation.x = Math.PI/2;
+  cab.add(cabRing);
+
+  // Boom tip reticle (follows arm)
+  const tipRing = new THREE.Group();
+  tipRing.add(ringXY(0.55, 20, decMat));
+  tipRing.add(ringXY(0.3,  14, dimMat3));
+  for (let i = 0; i < 8; i++) {
+    const a = (i/8)*Math.PI*2;
+    tipRing.add(L([[Math.cos(a)*0.5,Math.sin(a)*0.5],[Math.cos(a)*0.6,Math.sin(a)*0.6]], dimMat3));
+  }
+  tipRing.position.x = BOOM_UPPER;
+  upperBoom.add(tipRing);
+
+  // Bucket reticle (follows bucket)
+  const bucketRing = new THREE.Group();
+  bucketRing.add(ringXY(0.75, 20, decMat));
+  bucketRing.add(ringXY(0.42, 14, dimMat3));
+  bucketRing.position.set(0.2, -0.2, 0);
+  bucketPivot.add(bucketRing);
+
+  // ── DIMENSION LINES IN WORLD SPACE ────────────────────────────────────────
+  // Track width (horizontal)
+  const twDim = new THREE.Group();
+  twDim.add(L([[-1.35,-1.05,0],[1.35,-1.05,0]], dimMat3));
+  [[-1.35,0],[1.35,0]].forEach(([z]) => twDim.add(L([[z,-0.88,0],[z,-1.22,0]], dimMat3)));
+  twDim.rotation.y = Math.PI/2;
+  root.add(twDim);
+
+  // Machine height (vertical right side)
+  const htDim = new THREE.Group();
+  htDim.add(L([[0,-1.2,0],[0,4.2,0]], dimMat3));
+  [[-1.2,0],[4.2,0]].forEach(([y]) => htDim.add(L([[-0.14,y,0],[0.14,y,0]], dimMat3)));
+  htDim.position.set(3.2, 0, 0);
+  scene.add(htDim);
+
+  // ── FLOATING ANNOTATION PANELS (world-space LineSegments) ─────────────────
+  const S = 0.033; // px → world units
+
+  // Side profile panel — left of machine
+  const sidePanel = new THREE.Group();
+  sidePanel.position.set(-7.8, -0.5, 0);
+  sidePanel.rotation.y = 0.22;
+  scene.add(sidePanel);
+  sidePanel.add(wRect(-0.2,-0.2, S*168+0.4, S*98+0.4, dimMat3));
+  sidePanel.add(L([[-0.2,S*92],[S*168+0.2,S*92]], dimMat3));
+  sidePanel.add(LL([[0,0],[S*160,0],[S*160,S*18],[0,S*18]], dimMat3));
+  sidePanel.add(LL([[S*20,S*18],[S*140,S*18],[S*140,S*60],[S*20,S*60]], decMat));
+  sidePanel.add(LL([[S*20,S*60],[S*75,S*60],[S*75,S*82],[S*20,S*82]], decMat));
+  sidePanel.add(LL([[S*125,S*20],[S*145,S*20],[S*145,S*55],[S*125,S*55]], dimMat3));
+  sidePanel.add(L([[S*55,S*62],[S*100,S*108]], decMat));
+  sidePanel.add(L([[S*100,S*108],[S*135,S*138]], decMat));
+  sidePanel.add(L([[S*135,S*138],[S*148,S*95]], decMat));
+  sidePanel.add(L([[S*55,S*62],[S*55,S*86]], dimMat3));
+  [[18,9],[142,9]].forEach(([cx,cy]) => {
+    const r=S*9;
+    sidePanel.add(LL([[S*cx,S*cy-r],[S*cx+r,S*cy],[S*cx,S*cy+r],[S*cx-r,S*cy]], dimMat3));
+  });
+  // Corner L-brackets
+  [[0,0,1,1],[S*168,0,-1,1],[0,S*92,1,-1],[S*168,S*92,-1,-1]].forEach(([x,y,sx,sy])=>{
+    const d=0.2; sidePanel.add(L([[x,y],[x+sx*d,y]], decMat)); sidePanel.add(L([[x,y],[x,y+sy*d]], decMat));
+  });
+
+  // Front view panel — behind/right of machine
+  const frontPanel = new THREE.Group();
+  frontPanel.position.set(5.5, -0.5, -7);
+  frontPanel.rotation.y = -0.42;
+  scene.add(frontPanel);
+  const F = 0.040;
+  frontPanel.add(wRect(-0.2,-0.2, F*108+0.4, F*102+0.4, dimMat3));
+  frontPanel.add(L([[-0.2,F*96],[F*108+0.2,F*96]], dimMat3));
+  frontPanel.add(LL([[0,F*10],[F*22,F*10],[F*22,F*40],[0,F*40]], dimMat3));
+  frontPanel.add(LL([[F*78,F*10],[F*100,F*10],[F*100,F*40],[F*78,F*40]], dimMat3));
+  frontPanel.add(LL([[F*15,F*40],[F*85,F*40],[F*85,F*72],[F*15,F*72]], decMat));
+  frontPanel.add(LL([[F*20,F*72],[F*60,F*72],[F*60,F*92],[F*20,F*92]], decMat));
+  for (let i = 0; i < 9; i++) {
+    const y0=F*(4+i*11), y1=F*(4+i*11+6);
+    if (y1<F*95) frontPanel.add(L([[F*50,y0],[F*50,y1]], dimMat3));
+  }
+  [[0,0,1,1],[F*108,0,-1,1],[0,F*96,1,-1],[F*108,F*96,-1,-1]].forEach(([x,y,sx,sy])=>{
+    const d=0.2; frontPanel.add(L([[x,y],[x+sx*d,y]], decMat)); frontPanel.add(L([[x,y],[x,y+sy*d]], decMat));
+  });
+
+  // Data readout box — floating upper right
+  const dataBox = new THREE.Group();
+  dataBox.position.set(5.5, 4.2, 1.5);
+  dataBox.rotation.y = -0.32;
+  scene.add(dataBox);
+  const DW=3.3, DH=2.2;
+  dataBox.add(wRect(0,0,DW,DH, decMat));
+  dataBox.add(L([[0,DH*0.8],[DW,DH*0.8]], dimMat3));
+  for (let i=1;i<=4;i++) dataBox.add(L([[0.12,i*0.34],[DW*0.88,i*0.34]], dimMat3));
+  [[0,0,1,1],[DW,0,-1,1],[0,DH,1,-1],[DW,DH,-1,-1]].forEach(([x,y,sx,sy])=>{
+    const d=0.2; dataBox.add(L([[x,y],[x+sx*d,y]], decMat)); dataBox.add(L([[x,y],[x,y+sy*d]], decMat));
+  });
+  // Inner circuit traces
+  dataBox.add(L([[0.3,DH*0.4],[1.2,DH*0.4],[1.2,DH*0.6],[2.0,DH*0.6]], dimMat3));
+  dataBox.add(L([[2.0,DH*0.3],[2.8,DH*0.3],[2.8,DH*0.55]], dimMat3));
+
+  // ── GROUND SWEEP ARCS (rotating) ──────────────────────────────────────────
+  function makeArc(r, span, segs, m) {
+    const pts = Array.from({length:segs}, (_,i) => {
+      const a = (i/(segs-1))*span;
+      return new THREE.Vector3(Math.cos(a)*r, 0, Math.sin(a)*r);
+    });
+    const obj = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), m || dimMat3);
+    obj.position.y = -1.2;
+    return obj;
+  }
+  const sweepA = makeArc(7.8, Math.PI*0.9, 60, dimMat3);
+  const sweepB = makeArc(6.5, Math.PI*0.7, 48, dimMat3);
+  scene.add(sweepA);
+  scene.add(sweepB);
+
+  // Tick marks on outer arc
+  for (let i = 0; i < 12; i++) {
+    const a = (i/11)*Math.PI*0.9;
+    const r1=7.6, r2=i%3===0?7.2:7.4;
+    const mk = L([[Math.cos(a)*r1,0,Math.sin(a)*r1],[Math.cos(a)*r2,0,Math.sin(a)*r2]], i%3===0?decMat:dimMat3);
+    mk.position.y = -1.2;
+    sweepA.add(mk);
+  }
+
+  // ── CONNECTOR LINES (circuit traces in 3D) ────────────────────────────────
+  // dataBox to machine top
+  scene.add(L([[5.5,4.2,1.5],[3.5,3.5,0.5],[2.0,3.0,0.2]], dimMat3));
+  // sidePanel to machine
+  scene.add(L([[-7.8+2.6,1.8,0],[-4.5,1.8,0],[-1.5,1.8,0]], dimMat3));
+  // frontPanel to machine
+  scene.add(L([[5.5,-0.5+1.5,-7+3],[3.0,1.2,-3.5],[1.5,1.0,-1.0]], dimMat3));
+  // Cross markers at endpoints
+  [[2.0,3.0,0.2],[-1.5,1.8,0],[1.5,1.0,-1.0]].forEach(([x,y,z]) => {
+    const d=0.1;
+    scene.add(L([[x-d,y,z],[x+d,y,z]], decMat));
+    scene.add(L([[x,y-d,z],[x,y+d,z]], decMat));
+    scene.add(L([[x,y,z-d],[x,y,z+d]], decMat));
+  });
+
+  // Expose camera for 2D text projection
+  window.__excCam = camera;
 
   // ── ANIMATION ─────────────────────────────────────────────────────────────
   let cycleT = 0;
@@ -586,6 +758,17 @@
     cycleT = (cycleT + CYCLE_SPEED) % 1;
     animateCycle(cycleT);
     updateCamera();
+
+    // Spin decorative elements
+    cabRing.rotation.z    += 0.006;
+    tipRing.rotation.z    -= 0.011;
+    bucketRing.rotation.z += 0.015;
+    sweepA.rotation.y     += 0.004;
+    sweepB.rotation.y     -= 0.003;
+    dataBox.rotation.y    += 0.0018;
+    sidePanel.rotation.y  += 0.0004;
+    frontPanel.rotation.y -= 0.0004;
+
     renderer.render(scene, camera);
   }
 

@@ -299,95 +299,104 @@
 
   // ── BOOM PIVOT MOUNT ──────────────────────────────────────────────────────
   const boomMount = new THREE.Group();
-  boomMount.position.set(1.25, 0.6, 0.0);
+  boomMount.position.set(1.3, 0.82, 0.0);
   swingBody.add(boomMount);
-
-  // Mount plates
-  [-0.22, 0.22].forEach(z => {
-    const mp = E(new THREE.BoxGeometry(0.18, 0.6, 0.14));
+  [-0.24, 0.24].forEach(z => {
+    const mp = E(new THREE.BoxGeometry(0.18, 0.65, 0.14));
     mp.position.set(0, 0, z);
     boomMount.add(mp);
   });
-  // Pin
   const mountPin = E(new THREE.CylinderGeometry(0.07, 0.07, 0.55, 10));
   mountPin.rotation.x = Math.PI / 2;
   boomMount.add(mountPin);
 
-  // ── BOOM ──────────────────────────────────────────────────────────────────
+  // ── BOOM (kinked — "banana" shape like real excavators) ───────────────────
+  // boomPivot.rotation.z: positive = UP, negative = DOWN
   const boomPivot = new THREE.Group();
-  boomPivot.position.set(1.25, 0.6, 0);
+  boomPivot.position.set(1.3, 0.82, 0);
   swingBody.add(boomPivot);
 
-  const boom = new THREE.Group();
-  boomPivot.add(boom);
+  // Lower boom segment (base → knee, 45% of total)
+  const BOOM_LOWER = 1.9;
+  const BOOM_UPPER = 2.5;
+  const BOOM_KINK  = 0.28; // fixed upward kink angle at knee (radians)
 
-  const BOOM_LEN = 4.2;
+  const lowerBoom = new THREE.Group();
+  boomPivot.add(lowerBoom);
 
-  // Two side plates (tapered — wide at base, narrow at tip)
-  [-0.2, 0.2].forEach(z => {
-    // Use CylinderGeometry as tapered shape, then rotate
-    const plate = E(new THREE.CylinderGeometry(0.09, 0.16, BOOM_LEN, 1, 6));
-    plate.rotation.z = Math.PI / 2;
-    plate.position.set(BOOM_LEN / 2, 0, z);
-    boom.add(plate);
-  });
+  function boomSegment(len, rBase, rTip, zSep) {
+    const g = new THREE.Group();
+    [-zSep, zSep].forEach(z => {
+      const plate = E(new THREE.CylinderGeometry(rTip, rBase, len, 1, 5));
+      plate.rotation.z = Math.PI / 2;
+      plate.position.set(len / 2, 0, z);
+      g.add(plate);
+    });
+    [0.12, -0.12].forEach(y => {
+      const web = E(new THREE.BoxGeometry(len, 0.04, zSep * 1.8), lineDimMat);
+      web.position.set(len / 2, y, 0);
+      g.add(web);
+    });
+    return g;
+  }
 
-  // Top/bottom web plates
-  [0.13, -0.13].forEach(y => {
-    const web = E(new THREE.BoxGeometry(BOOM_LEN, 0.04, 0.36), lineDimMat);
-    web.position.set(BOOM_LEN / 2, y, 0);
-    boom.add(web);
-  });
+  lowerBoom.add(boomSegment(BOOM_LOWER, 0.17, 0.13, 0.2));
 
-  // Gusset plates at base
-  const gusset = E(new THREE.BoxGeometry(0.5, 0.4, 0.45));
-  gusset.position.set(0.25, 0.1, 0);
-  boom.add(gusset);
+  // Gusset at base
+  const gusset = E(new THREE.BoxGeometry(0.48, 0.42, 0.45));
+  gusset.position.set(0.24, 0.08, 0);
+  lowerBoom.add(gusset);
 
   // Boom foot pin
   const boomPin = E(new THREE.CylinderGeometry(0.08, 0.08, 0.5, 10));
   boomPin.rotation.x = Math.PI / 2;
-  boom.add(boomPin);
+  lowerBoom.add(boomPin);
 
-  // Tip pin (stick connection)
-  const boomTipPin = E(new THREE.CylinderGeometry(0.07, 0.07, 0.48, 10));
-  boomTipPin.rotation.x = Math.PI / 2;
-  boomTipPin.position.x = BOOM_LEN;
-  boom.add(boomTipPin);
-
-  // Boom hydraulic cylinder (barrel + rod)
+  // Boom hydraulic cylinder on lower segment
   const boomCylGrp = new THREE.Group();
-  boomCylGrp.position.set(0.4, 0.22, 0);
-  boom.add(boomCylGrp);
-  const boomBarrel = E(new THREE.CylinderGeometry(0.1, 0.1, 2.0, 12));
+  boomCylGrp.position.set(0.35, 0.2, 0);
+  lowerBoom.add(boomCylGrp);
+  const boomBarrel = E(new THREE.CylinderGeometry(0.1, 0.1, 1.8, 12));
   boomBarrel.rotation.z = Math.PI / 2;
-  boomBarrel.position.x = 1.0;
+  boomBarrel.position.x = 0.9;
   boomCylGrp.add(boomBarrel);
-  const boomRod = E(new THREE.CylinderGeometry(0.055, 0.055, 1.4, 10));
+  const boomRod = E(new THREE.CylinderGeometry(0.055, 0.055, 1.2, 10));
   boomRod.rotation.z = Math.PI / 2;
-  boomRod.position.x = 2.4;
+  boomRod.position.x = 2.1;
   boomCylGrp.add(boomRod);
 
+  // Knee group (fixed kink upward)
+  const boomKnee = new THREE.Group();
+  boomKnee.position.x = BOOM_LOWER;
+  boomKnee.rotation.z = BOOM_KINK;
+  lowerBoom.add(boomKnee);
+
+  // Knee pin
+  const kneePin = E(new THREE.CylinderGeometry(0.07, 0.07, 0.48, 10));
+  kneePin.rotation.x = Math.PI / 2;
+  boomKnee.add(kneePin);
+
+  // Upper boom segment
+  const upperBoom = new THREE.Group();
+  boomKnee.add(upperBoom);
+  upperBoom.add(boomSegment(BOOM_UPPER, 0.13, 0.08, 0.17));
+
+  // Tip pin
+  const boomTipPin = E(new THREE.CylinderGeometry(0.07, 0.07, 0.46, 10));
+  boomTipPin.rotation.x = Math.PI / 2;
+  boomTipPin.position.x = BOOM_UPPER;
+  upperBoom.add(boomTipPin);
+
   // ── STICK PIVOT ───────────────────────────────────────────────────────────
+  // stickPivot.rotation.z: negative = arm swings forward (unfolds), positive = curls back
   const stickPivot = new THREE.Group();
-  stickPivot.position.x = BOOM_LEN;
-  boom.add(stickPivot);
+  stickPivot.position.x = BOOM_UPPER;
+  upperBoom.add(stickPivot);
 
-  const STICK_LEN = 2.8;
+  const STICK_LEN = 2.7;
 
-  // Two side plates
-  [-0.17, 0.17].forEach(z => {
-    const plate = E(new THREE.CylinderGeometry(0.065, 0.12, STICK_LEN, 1, 5));
-    plate.rotation.z = Math.PI / 2;
-    plate.position.x = STICK_LEN / 2;
-    plate.position.z = z;
-    stickPivot.add(plate);
-  });
-  [0.1, -0.1].forEach(y => {
-    const web = E(new THREE.BoxGeometry(STICK_LEN, 0.03, 0.3), lineDimMat);
-    web.position.set(STICK_LEN / 2, y, 0);
-    stickPivot.add(web);
-  });
+  const stickSeg = boomSegment(STICK_LEN, 0.115, 0.07, 0.16);
+  stickPivot.add(stickSeg);
 
   // Stick pins
   const stickBasePin = E(new THREE.CylinderGeometry(0.065, 0.065, 0.44, 10));
@@ -400,18 +409,19 @@
 
   // Stick hydraulic cylinder
   const stickCylGrp = new THREE.Group();
-  stickCylGrp.position.set(0.3, 0.14, 0);
+  stickCylGrp.position.set(0.28, 0.16, 0);
   stickPivot.add(stickCylGrp);
-  const stickBarrel = E(new THREE.CylinderGeometry(0.085, 0.085, 1.5, 12));
+  const stickBarrel = E(new THREE.CylinderGeometry(0.085, 0.085, 1.45, 12));
   stickBarrel.rotation.z = Math.PI / 2;
-  stickBarrel.position.x = 0.75;
+  stickBarrel.position.x = 0.72;
   stickCylGrp.add(stickBarrel);
-  const stickRod = E(new THREE.CylinderGeometry(0.048, 0.048, 1.1, 10));
+  const stickRod = E(new THREE.CylinderGeometry(0.048, 0.048, 1.0, 10));
   stickRod.rotation.z = Math.PI / 2;
-  stickRod.position.x = 1.9;
+  stickRod.position.x = 1.85;
   stickCylGrp.add(stickRod);
 
   // ── BUCKET PIVOT ──────────────────────────────────────────────────────────
+  // bucketPivot.rotation.z: negative = curl (dig), positive = open (dump)
   const bucketPivot = new THREE.Group();
   bucketPivot.position.x = STICK_LEN;
   stickPivot.add(bucketPivot);
@@ -480,38 +490,48 @@
   function phase(t, s, e) { return Math.max(0, Math.min(1, (t-s)/(e-s))); }
 
   function animateCycle(p) {
-    // p: 0–1 full cycle
-    // 0.00–0.30  lower boom + reach out
-    // 0.30–0.52  curl bucket (dig)
-    // 0.52–0.68  lift boom + retract stick
-    // 0.68–0.82  swing to dump
-    // 0.82–0.90  open bucket (dump)
-    // 0.90–1.00  return
+    // Phases:
+    // 0.00–0.28  reach: lower boom, extend stick, open bucket
+    // 0.28–0.50  dig:   curl bucket, pull stick in
+    // 0.50–0.65  lift:  raise boom
+    // 0.65–0.78  swing to dump side
+    // 0.78–0.88  dump:  open bucket
+    // 0.88–1.00  return swing + reset arm
 
-    boomPivot.rotation.z = lerp(
-      lerp(-0.55, -1.2, eio(phase(p, 0, 0.3))),
-      lerp(-1.2, -0.42, eio(phase(p, 0.52, 0.68))),
-      eio(phase(p, 0.45, 0.68))
-    );
+    // Boom: positive = UP.  Rest ~0.62 (35°), reach lowers to 0.15, lift to 0.85
+    boomPivot.rotation.z =
+      p < 0.28 ? lerp(0.62, 0.15, eio(phase(p, 0, 0.28))) :
+      p < 0.50 ? 0.15 :
+      p < 0.65 ? lerp(0.15, 0.85, eio(phase(p, 0.50, 0.65))) :
+      p < 0.88 ? 0.85 :
+                 lerp(0.85, 0.62, eio(phase(p, 0.88, 1.0)));
 
+    // Stick: negative = unfold/extend forward, positive = curl back
+    // Rest -1.0 (hanging naturally), extend to -0.35, pull back to -0.9
     stickPivot.rotation.z =
-      p < 0.15 ? lerp(0.45, 0.85, eio(phase(p, 0, 0.15))) :
-      p < 0.35 ? lerp(0.85, 1.35, eio(phase(p, 0.15, 0.35))) :
-      p < 0.68 ? lerp(1.35, 0.45, eio(phase(p, 0.52, 0.68))) :
-      0.45;
+      p < 0.28 ? lerp(-1.0, -0.35, eio(phase(p, 0, 0.28))) :
+      p < 0.50 ? lerp(-0.35, -1.05, eio(phase(p, 0.28, 0.50))) :
+      p < 0.65 ? lerp(-1.05, -0.78, eio(phase(p, 0.50, 0.65))) :
+      p < 0.88 ? -0.78 :
+                 lerp(-0.78, -1.0, eio(phase(p, 0.88, 1.0)));
 
+    // Bucket: negative = curl (dig), positive = open (dump)
+    // Rest -0.55, open to 0.25 while reaching, dig curl to -1.35, lift -1.0, dump 0.45
     bucketPivot.rotation.z =
-      p < 0.35 ? lerp(-0.25, -1.2, eio(phase(p, 0, 0.35))) :
-      p < 0.68 ? -1.2 :
-      p < 0.82 ? lerp(-1.2, 0.5, eio(phase(p, 0.68, 0.82))) :
-      p < 0.9  ? 0.5 :
-                 lerp(0.5, -0.25, eio(phase(p, 0.9, 1.0)));
+      p < 0.14 ? lerp(-0.55, 0.25, eio(phase(p, 0, 0.14))) :
+      p < 0.28 ? 0.25 :
+      p < 0.50 ? lerp(0.25, -1.35, eio(phase(p, 0.28, 0.50))) :
+      p < 0.65 ? lerp(-1.35, -1.0, eio(phase(p, 0.50, 0.65))) :
+      p < 0.78 ? -1.0 :
+      p < 0.88 ? lerp(-1.0, 0.45, eio(phase(p, 0.78, 0.88))) :
+                 lerp(0.45, -0.55, eio(phase(p, 0.88, 1.0)));
 
+    // Swing body
     swingBody.rotation.y =
-      p < 0.52 ? 0 :
-      p < 0.68 ? lerp(0, -1.25, eio(phase(p, 0.52, 0.68))) :
-      p < 0.88 ? -1.25 :
-                 lerp(-1.25, 0, eio(phase(p, 0.88, 1.0)));
+      p < 0.55 ? 0 :
+      p < 0.68 ? lerp(0, -1.2, eio(phase(p, 0.55, 0.68))) :
+      p < 0.85 ? -1.2 :
+                 lerp(-1.2, 0, eio(phase(p, 0.85, 1.0)));
   }
 
   // Camera orbit

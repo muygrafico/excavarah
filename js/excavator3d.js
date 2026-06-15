@@ -483,7 +483,7 @@
 
   // ── ANIMATION ─────────────────────────────────────────────────────────────
   let cycleT = 0;
-  const CYCLE_SPEED = 0.00065;
+  const CYCLE_SPEED = 0.0014;
 
   function eio(t) { return t < 0.5 ? 2*t*t : -1+(4-2*t)*t; }
   function lerp(a, b, t) { return a + (b-a)*t; }
@@ -534,23 +534,58 @@
                  lerp(-1.2, 0, eio(phase(p, 0.85, 1.0)));
   }
 
-  // Camera orbit
-  let orbitA = 0;
+  // ── CINEMATIC CAMERA ──────────────────────────────────────────────────────
+  // Each keyframe: position, lookAt target, transition frames, hold frames
+  const CAM_KF = [
+    { p: [11, 5.5, 11],  t: [0, 1.8, 0],  move: 260, hold: 180 }, // wide diagonal
+    { p: [0,  3.5, 15],  t: [0, 2.2, 0],  move: 220, hold: 140 }, // straight front
+    { p: [15, 3.5, 1],   t: [0, 1.5, 0],  move: 240, hold: 160 }, // side view — shows dig
+    { p: [5,  10,  5],   t: [0, 0.5, 0],  move: 200, hold: 120 }, // top-down
+    { p: [4.5, 2.8, 7],  t: [1, 3.5, 0],  move: 180, hold: 130 }, // close — arm focus
+    { p: [-10, 4,  8],   t: [0, 1.5, 0],  move: 220, hold: 140 }, // opposite diagonal
+  ];
+
+  let kfIdx   = 0;
+  let kfTimer = 0;
+  let kfPhase = 'move'; // 'move' | 'hold'
+
+  const camCur = { p: [...CAM_KF[0].p], t: [...CAM_KF[0].t] };
+
+  function eio3(t) { return t < 0.5 ? 4*t*t*t : 1-Math.pow(-2*t+2,3)/2; }
+
+  function updateCamera() {
+    const kf   = CAM_KF[kfIdx];
+    const next = CAM_KF[(kfIdx + 1) % CAM_KF.length];
+
+    if (kfPhase === 'move') {
+      const pct = eio3(Math.min(1, kfTimer / kf.move));
+      for (let i = 0; i < 3; i++) {
+        camCur.p[i] = kf.p[i] + (next.p[i] - kf.p[i]) * pct;
+        camCur.t[i] = kf.t[i] + (next.t[i] - kf.t[i]) * pct;
+      }
+      if (kfTimer >= kf.move) { kfPhase = 'hold'; kfTimer = 0; }
+    } else {
+      // Subtle breathing while holding
+      const breathe = Math.sin(kfTimer * 0.018) * 0.12;
+      for (let i = 0; i < 3; i++) camCur.p[i] = next.p[i];
+      camCur.p[1] = next.p[1] + breathe;
+      if (kfTimer >= kf.hold) {
+        kfIdx = (kfIdx + 1) % CAM_KF.length;
+        kfPhase = 'move';
+        kfTimer = 0;
+      }
+    }
+
+    kfTimer++;
+    camera.position.set(...camCur.p);
+    camera.lookAt(...camCur.t);
+  }
 
   function animate() {
     requestAnimationFrame(animate);
     cycleT = (cycleT + CYCLE_SPEED) % 1;
     animateCycle(cycleT);
-
-    orbitA += 0.0008;
-    const r = 14, h = 5.5;
-    camera.position.set(
-      Math.sin(orbitA) * r,
-      h + Math.sin(orbitA * 0.4) * 1.2,
-      Math.cos(orbitA) * r
-    );
-    camera.lookAt(0, 1.5, 0);
-
+    updateCamera();
     renderer.render(scene, camera);
   }
 

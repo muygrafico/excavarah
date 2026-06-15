@@ -1,451 +1,371 @@
 (() => {
-  // ── TINT CONTROL ─────────────────────────────────────────────────────────
-  // 0 = invisible, 1 = full. Balance with 3D layer.
-  const TINT = 0.55;
+  // ── TINT ─────────────────────────────────────────────────────────────────
+  const TINT = 0.60;
   // ─────────────────────────────────────────────────────────────────────────
 
   const canvas = document.getElementById('blueprint-canvas');
-  const ctx = canvas.getContext('2d');
+  const ctx    = canvas.getContext('2d');
+  let W, H, tick = 0;
 
-  let W, H;
-  const GRID = 48;
-  const C   = '#00c8ff';          // primary cyan
-  const CG  = 'rgba(0,200,255,';  // cyan with alpha
-  const CDG = 'rgba(0,180,220,';  // dimmer cyan
+  const C  = '#00c8ff';
+  const CG = (a) => `rgba(0,200,255,${a * TINT})`;
 
-  function t(a) { return a * TINT; }
-
-  function resize() {
-    W = canvas.width  = window.innerWidth;
-    H = canvas.height = window.innerHeight;
-  }
+  function resize() { W = canvas.width = innerWidth; H = canvas.height = innerHeight; }
   window.addEventListener('resize', resize);
   resize();
 
-  // ── GLOW DRAW HELPERS ─────────────────────────────────────────────────────
-  // Two-pass: outer halo first, then bright core. Mimics bloom.
-  function glowLine(x1, y1, x2, y2, alpha, width) {
-    const a = t(alpha);
-    // Outer glow
-    ctx.save();
-    ctx.globalAlpha = a * 0.35;
+  // ── DRAW HELPERS ──────────────────────────────────────────────────────────
+  function stroke(alpha, width, blur) {
+    ctx.globalAlpha = alpha * TINT;
     ctx.strokeStyle = C;
-    ctx.lineWidth   = (width || 1) * 4;
-    ctx.shadowColor = C;
-    ctx.shadowBlur  = 18;
-    ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
-    // Core
-    ctx.globalAlpha = a;
     ctx.lineWidth   = width || 1;
-    ctx.shadowBlur  = 6;
-    ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
+    ctx.shadowColor = C;
+    ctx.shadowBlur  = blur || 5;
+  }
+  function fill(alpha, blur) {
+    ctx.globalAlpha = alpha * TINT;
+    ctx.fillStyle   = C;
+    ctx.shadowColor = C;
+    ctx.shadowBlur  = blur || 5;
+  }
+
+  // Two-pass glow path (call after beginPath/moveTo/lineTo)
+  function glowPath(path, alpha, width) {
+    ctx.save();
+    // Halo
+    stroke(alpha * 0.28, (width||1) * 4, 18); path(); ctx.stroke();
+    // Core
+    stroke(alpha, width||1, 5);               path(); ctx.stroke();
     ctx.restore();
   }
 
-  function glowRect(x, y, w, h, alpha) {
-    const a = t(alpha);
-    ctx.save();
-    ctx.globalAlpha = a * 0.3;
-    ctx.strokeStyle = C; ctx.lineWidth = 4; ctx.shadowColor = C; ctx.shadowBlur = 16;
-    ctx.strokeRect(x, y, w, h);
-    ctx.globalAlpha = a;
-    ctx.lineWidth = 1; ctx.shadowBlur = 5;
-    ctx.strokeRect(x, y, w, h);
-    ctx.restore();
+  function line(x1, y1, x2, y2, alpha, width) {
+    glowPath(() => { ctx.beginPath(); ctx.moveTo(x1,y1); ctx.lineTo(x2,y2); }, alpha, width);
   }
 
-  function glowCircle(cx, cy, r, alpha, width) {
-    const a = t(alpha);
-    ctx.save();
-    ctx.globalAlpha = a * 0.3;
-    ctx.strokeStyle = C; ctx.lineWidth = (width||1)*4; ctx.shadowColor = C; ctx.shadowBlur = 16;
-    ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI*2); ctx.stroke();
-    ctx.globalAlpha = a;
-    ctx.lineWidth = width||1; ctx.shadowBlur = 5;
-    ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI*2); ctx.stroke();
-    ctx.restore();
+  function rect(x, y, w, h, alpha, width) {
+    glowPath(() => { ctx.beginPath(); ctx.rect(x, y, w, h); }, alpha, width);
   }
 
-  function glowText(text, x, y, size, alpha, bright) {
+  function circle(cx, cy, r, alpha, width) {
+    glowPath(() => { ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI*2); }, alpha, width);
+  }
+
+  function arc(cx, cy, r, a0, a1, alpha, width) {
+    glowPath(() => { ctx.beginPath(); ctx.arc(cx, cy, r, a0, a1); }, alpha, width);
+  }
+
+  function text(str, x, y, size, alpha, bright) {
     ctx.save();
-    ctx.font = `${size||9}px 'JetBrains Mono',monospace`;
-    ctx.fillStyle = bright ? '#ffffff' : C;
-    ctx.shadowColor = C; ctx.shadowBlur = bright ? 10 : 5;
-    ctx.globalAlpha = t(alpha || 0.7);
-    ctx.fillText(text, x, y);
+    ctx.font         = `${size||8}px 'JetBrains Mono',monospace`;
+    ctx.fillStyle    = bright ? '#e8f8ff' : C;
+    ctx.shadowColor  = C;
+    ctx.shadowBlur   = bright ? 10 : 5;
+    ctx.globalAlpha  = alpha * TINT;
+    ctx.fillText(str, x, y);
     ctx.restore();
   }
 
   // ── GRID ──────────────────────────────────────────────────────────────────
+  const GRID = 44;
   function drawGrid() {
-    // Major grid lines
     ctx.save();
-    ctx.strokeStyle = CDG + t(0.07) + ')';
-    ctx.lineWidth = 1;
-    for (let x = 0; x < W; x += GRID) {
-      ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke();
-    }
-    for (let y = 0; y < H; y += GRID) {
-      ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke();
-    }
-    // Intersection dots
-    ctx.fillStyle = CG + t(0.14) + ')';
+    ctx.strokeStyle = CG(0.07); ctx.lineWidth = 1; ctx.shadowBlur = 0;
+    for (let x = 0; x < W; x += GRID) { ctx.beginPath(); ctx.moveTo(x,0); ctx.lineTo(x,H); ctx.stroke(); }
+    for (let y = 0; y < H; y += GRID) { ctx.beginPath(); ctx.moveTo(0,y); ctx.lineTo(W,y); ctx.stroke(); }
+    ctx.fillStyle = CG(0.16);
     for (let x = 0; x < W; x += GRID)
       for (let y = 0; y < H; y += GRID) {
-        ctx.beginPath(); ctx.arc(x, y, 1.2, 0, Math.PI*2); ctx.fill();
+        ctx.beginPath(); ctx.arc(x, y, 1.5, 0, Math.PI*2); ctx.fill();
       }
-    ctx.restore();
-  }
-
-  // ── TARGETING RETICLE ─────────────────────────────────────────────────────
-  function drawReticle(cx, cy, r, tickAngle, alpha) {
-    const a = t(alpha);
-    ctx.save();
-    ctx.globalAlpha = a;
-    ctx.strokeStyle = C; ctx.shadowColor = C; ctx.shadowBlur = 8;
-
-    // Outer ring
-    ctx.lineWidth = 1;
-    ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI*2); ctx.stroke();
-    // Inner ring
-    ctx.globalAlpha = a * 0.5;
-    ctx.beginPath(); ctx.arc(cx, cy, r * 0.6, 0, Math.PI*2); ctx.stroke();
-    // Centre dot
-    ctx.globalAlpha = a;
-    ctx.fillStyle = C;
-    ctx.beginPath(); ctx.arc(cx, cy, 2.5, 0, Math.PI*2); ctx.fill();
-
-    // Rotating tick marks (16 ticks)
-    const TICKS = 16;
-    for (let i = 0; i < TICKS; i++) {
-      const angle = tickAngle + (i / TICKS) * Math.PI * 2;
-      const inner = i % 4 === 0 ? r * 0.72 : r * 0.84;
-      ctx.globalAlpha = i % 4 === 0 ? a : a * 0.45;
-      ctx.lineWidth   = i % 4 === 0 ? 1.5 : 0.8;
-      ctx.shadowBlur  = i % 4 === 0 ? 8 : 3;
-      ctx.beginPath();
-      ctx.moveTo(cx + Math.cos(angle)*inner, cy + Math.sin(angle)*inner);
-      ctx.lineTo(cx + Math.cos(angle)*r,     cy + Math.sin(angle)*r);
-      ctx.stroke();
-    }
-
-    // Cross hairs (short)
-    ctx.globalAlpha = a * 0.6; ctx.lineWidth = 1; ctx.shadowBlur = 5;
-    const gap = r * 0.25, reach = r * 0.5;
-    [0, Math.PI/2, Math.PI, Math.PI*1.5].forEach(angle => {
-      ctx.beginPath();
-      ctx.moveTo(cx + Math.cos(angle)*gap,   cy + Math.sin(angle)*gap);
-      ctx.lineTo(cx + Math.cos(angle)*reach, cy + Math.sin(angle)*reach);
-      ctx.stroke();
-    });
-
-    ctx.restore();
-  }
-
-  // ── CIRCUIT TRACE ─────────────────────────────────────────────────────────
-  // L-shaped traces with corner dots — Iron Man HUD style
-  function drawTrace(x1, y1, x2, y2, alpha) {
-    const mid = x1 + (x2 - x1) * 0.6;
-    ctx.save();
-    ctx.globalAlpha = t(alpha);
-    ctx.strokeStyle = C; ctx.shadowColor = C; ctx.shadowBlur = 6; ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.moveTo(x1, y1);
-    ctx.lineTo(mid, y1);
-    ctx.lineTo(mid, y2);
-    ctx.lineTo(x2, y2);
-    ctx.stroke();
-    // Corner dots
-    ctx.fillStyle = C;
-    [{ x: mid, y: y1 }, { x: mid, y: y2 }].forEach(p => {
-      ctx.beginPath(); ctx.arc(p.x, p.y, 2.5, 0, Math.PI*2); ctx.fill();
-    });
-    ctx.restore();
-  }
-
-  // ── DATA PANEL ────────────────────────────────────────────────────────────
-  function drawPanel(x, y, w, h, title, lines, alpha) {
-    glowRect(x, y, w, h, alpha * 0.6);
-    // Header bar
-    ctx.save();
-    ctx.fillStyle = CG + t(alpha * 0.12) + ')';
-    ctx.fillRect(x, y, w, 18);
-    ctx.restore();
-    glowText(title, x + 7, y + 13, 8, alpha * 0.9, true);
-    lines.forEach((line, i) => {
-      glowText(line, x + 7, y + 28 + i * 14, 8, alpha * 0.7);
-    });
-  }
-
-  // ── ROAD CROSS-SECTION ────────────────────────────────────────────────────
-  function drawRoadSection(ox, oy, alpha) {
-    const layers = [
-      { h: 12, label: 'CARPETA ASFALTICA  50mm',  bright: true },
-      { h: 18, label: 'BASE GRANULAR  150mm',      bright: false },
-      { h: 24, label: 'SUBBASE  250mm',            bright: false },
-      { h: 28, label: 'SUBRASANTE',                bright: false },
-    ];
-    const w = 195;
-    let cy = oy;
-    layers.forEach(l => {
-      glowRect(ox, cy, w, l.h, alpha * (l.bright ? 0.7 : 0.45));
-      glowText(l.label, ox + 5, cy + l.h - 4, 7.5, alpha * 0.8, l.bright);
-      cy += l.h;
-    });
-    // Crown angle
-    ctx.save();
-    ctx.globalAlpha = t(alpha * 0.5);
-    ctx.strokeStyle = C; ctx.lineWidth = 1; ctx.shadowColor = C; ctx.shadowBlur = 6;
-    ctx.beginPath();
-    ctx.moveTo(ox, oy); ctx.lineTo(ox + w/2, oy - 9); ctx.lineTo(ox + w, oy);
-    ctx.stroke();
-    ctx.restore();
-    // Angle label
-    glowText('2%', ox + w/2 - 8, oy - 11, 7, alpha * 0.6);
-  }
-
-  // ── DIM LINE ──────────────────────────────────────────────────────────────
-  function dimLine(x1, y1, x2, y2, label, alpha) {
-    ctx.save();
-    ctx.globalAlpha = t(alpha * 0.55);
-    ctx.strokeStyle = C; ctx.lineWidth = 0.7; ctx.shadowColor = C; ctx.shadowBlur = 4;
-    ctx.setLineDash([5, 5]);
-    ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
-    ctx.setLineDash([]);
-    // Arrow ends
-    [[x1,y1],[x2,y2]].forEach(([ax,ay]) => {
-      ctx.beginPath(); ctx.arc(ax, ay, 2, 0, Math.PI*2); ctx.fill();
-    });
-    ctx.globalAlpha = t(alpha * 0.75);
-    ctx.fillStyle = C;
-    ctx.font = '8px monospace';
-    ctx.shadowBlur = 6;
-    ctx.fillText(label, (x1+x2)/2 + 4, (y1+y2)/2 - 4);
     ctx.restore();
   }
 
   // ── SCAN LINE ─────────────────────────────────────────────────────────────
   let scanY = 0;
-  function drawScanLine() {
-    const grad = ctx.createLinearGradient(0, scanY - 60, 0, scanY + 60);
-    grad.addColorStop(0,   'rgba(0,200,255,0)');
-    grad.addColorStop(0.45,'rgba(0,200,255,' + t(0.03) + ')');
-    grad.addColorStop(0.5, 'rgba(0,200,255,' + t(0.07) + ')');
-    grad.addColorStop(0.55,'rgba(0,200,255,' + t(0.03) + ')');
-    grad.addColorStop(1,   'rgba(0,200,255,0)');
-    ctx.fillStyle = grad;
-    ctx.fillRect(0, scanY - 60, W, 120);
+  function drawScan() {
+    const g = ctx.createLinearGradient(0, scanY-70, 0, scanY+70);
+    g.addColorStop(0,    'rgba(0,200,255,0)');
+    g.addColorStop(0.45, CG(0.04));
+    g.addColorStop(0.5,  CG(0.09));
+    g.addColorStop(0.55, CG(0.04));
+    g.addColorStop(1,    'rgba(0,200,255,0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, scanY-70, W, 140);
   }
 
-  // ── 2D MACHINE DRAWINGS ───────────────────────────────────────────────────
-  const machines = [
-    {
-      label: 'COMPACTADORA VIBRATORIO', w: 320, h: 190,
-      strokes: [
-        [[20,100],[20,160],[100,160],[100,100],[20,100]],[[60,100],[60,80],[90,80],[90,100]],
-        [[200,100],[200,160],[280,160],[280,100],[200,100]],
-        [[100,130],[200,130]],[[100,110],[200,110]],
-        [[120,80],[120,110],[180,110],[180,80],[120,80]],[[120,80],[130,60],[170,60],[180,80]],
-        [[128,68],[128,80],[172,80],[172,68],[128,68]],[[140,75],[160,75]],
-        [[175,62],[175,45],[180,45]],[[60,100],[60,160]],[[240,100],[240,160]],
-      ]
-    },
-    {
-      label: 'CAMION VOLQUETE 20T', w: 360, h: 200,
-      strokes: [
-        [[20,100],[20,160],[130,160],[130,100]],[[20,100],[20,80],[90,80],[130,100]],
-        [[20,80],[30,65],[85,65],[90,80]],[[28,70],[28,82],[88,82],[88,70],[28,70]],
-        [[130,90],[130,155],[320,155],[320,90]],[[130,90],[320,90]],
-        [[130,150],[130,90]],[[225,150],[225,90]],[[180,155],[190,110],[200,110],[200,155]],
-        [[45,160],[45,185],[90,185],[90,160]],[[67,160],[67,185]],[[45,172],[90,172]],
-        [[190,160],[190,185],[240,185],[240,160]],[[260,160],[260,185],[310,185],[310,160]],
-        [[80,65],[80,45],[85,45]],
-        [[160,90],[160,155]],[[200,90],[200,155]],[[240,90],[240,155]],[[280,90],[280,155]],
-        [[60,100],[60,155]],[[60,128],[20,128]],
-      ]
-    },
-    {
-      label: 'FINISHER DE ASFALTO', w: 380, h: 200,
-      strokes: [
-        [[40,100],[40,150],[300,150],[300,100],[40,100]],
-        [[40,100],[10,80],[10,140],[40,140]],[[10,80],[40,100]],
-        [[300,105],[350,105],[350,145],[300,145]],
-        [[40,150],[40,170],[160,170],[160,150]],[[180,150],[180,170],[300,170],[300,150]],
-        [[180,80],[180,100],[260,100],[260,80],[180,80]],[[180,80],[190,65],[250,65],[260,80]],
-        [[40,125],[300,125]],[[305,110],[345,110]],[[305,120],[345,120]],
-        [[255,67],[255,50],[260,50]],
-      ]
-    },
-    {
-      label: 'MOTONIVELADORA', w: 420, h: 170,
-      strokes: [
-        [[20,100],[20,140],[180,140],[180,100]],[[180,115],[360,115],[360,100],[180,100]],
-        [[30,80],[30,100],[130,100],[130,80],[30,80]],[[30,80],[40,65],[120,65],[130,80]],
-        [[38,70],[38,80],[122,80],[122,70],[38,70]],
-        [[140,120],[280,130],[280,145],[140,135],[140,120]],
-        [[340,100],[340,140],[380,140],[380,100]],[[360,100],[360,140]],
-        [[20,140],[20,160],[70,160],[70,140]],[[90,140],[90,160],[140,160],[140,140]],
-        [[100,100],[140,120]],[[160,100],[160,130]],[[118,65],[118,48],[123,48]],
-      ]
-    },
-  ];
-
-  const readouts = [
-    'CBR: 8.5%  DENSIDAD: 2.1 t/m3',
-    'PENDIENTE: 3.2%  RADIO: 85m',
-    'COMPACTACION: 98% PROCTOR',
-    'TEMP MEZCLA: 145C  ESPESOR: 5cm',
-    'PROGRESIVA: 0+000 AL 0+500',
-    'ANCHO VIA: 7.30m  BOMBEO: 2%',
-  ];
-
-  const SLOTS = 2;
-  const slots = Array.from({ length: SLOTS }, () => newSlot());
-
-  function newSlot() {
-    const mIdx = Math.floor(Math.random() * machines.length);
-    const m = machines[mIdx];
-    const scale = 0.65 + Math.random() * 0.45;
-    const margin = 80;
-    return {
-      mIdx, scale,
-      x: margin + Math.random() * Math.max(60, W - m.w*scale - margin*2),
-      y: 80  + Math.random() * Math.max(60, H - m.h*scale - 200),
-      progress: 0, phase: 'draw', alpha: 0,
-      readout: readouts[Math.floor(Math.random() * readouts.length)],
-    };
-  }
-
-  function totalPts(m) { return m.strokes.reduce((s,st)=>s+st.length,0); }
-
-  function drawMachine(slot) {
-    const m = machines[slot.mIdx];
-    const { x, y, scale, progress, alpha } = slot;
-    const total = totalPts(m);
-    const drawn = Math.floor(progress * total);
-    const a = t(alpha);
-
+  // ── RETICLE ───────────────────────────────────────────────────────────────
+  let reticleA = 0;
+  function drawReticle(cx, cy, r, dir, alpha) {
+    circle(cx, cy, r,      alpha * 0.9, 1);
+    circle(cx, cy, r*0.58, alpha * 0.4, 0.7);
     ctx.save();
-    ctx.shadowColor = C; ctx.strokeStyle = C;
-
-    let count = 0;
-    for (const stroke of m.strokes) {
-      if (count >= drawn) break;
-      const pts = stroke.map(([px,py]) => [x + px*scale, y + py*scale]);
-      const avail = Math.min(stroke.length, drawn - count);
-      // Outer glow pass
-      ctx.globalAlpha = a * 0.28; ctx.lineWidth = 3.5; ctx.shadowBlur = 14;
-      ctx.beginPath(); ctx.moveTo(pts[0][0], pts[0][1]);
-      for (let i=1;i<avail;i++) ctx.lineTo(pts[i][0], pts[i][1]);
+    fill(alpha, 8);
+    ctx.beginPath(); ctx.arc(cx, cy, 2.5, 0, Math.PI*2); ctx.fill();
+    const N = 16;
+    for (let i = 0; i < N; i++) {
+      const a   = reticleA*dir + (i/N)*Math.PI*2;
+      const big = i % 4 === 0;
+      const ri  = r * (big ? 0.70 : 0.84);
+      stroke(alpha * (big ? 0.9 : 0.38), big ? 1.5 : 0.8, big ? 7 : 3);
+      ctx.beginPath();
+      ctx.moveTo(cx+Math.cos(a)*ri, cy+Math.sin(a)*ri);
+      ctx.lineTo(cx+Math.cos(a)*r,  cy+Math.sin(a)*r);
       ctx.stroke();
-      // Core pass
-      ctx.globalAlpha = a; ctx.lineWidth = 1.2; ctx.shadowBlur = 5;
-      ctx.beginPath(); ctx.moveTo(pts[0][0], pts[0][1]);
-      for (let i=1;i<avail;i++) ctx.lineTo(pts[i][0], pts[i][1]);
+    }
+    // cross gap
+    stroke(alpha * 0.5, 0.8, 4);
+    [0, Math.PI/2, Math.PI, Math.PI*1.5].forEach(a => {
+      ctx.beginPath();
+      ctx.moveTo(cx+Math.cos(a)*r*0.22, cy+Math.sin(a)*r*0.22);
+      ctx.lineTo(cx+Math.cos(a)*r*0.48, cy+Math.sin(a)*r*0.48);
       ctx.stroke();
-      count += stroke.length;
-    }
-
-    if (progress > 0.65) {
-      const la = Math.min(1, (progress - 0.65) / 0.2);
-      ctx.shadowBlur = 8; ctx.fillStyle = '#ffffff';
-      ctx.globalAlpha = t(alpha * la * 0.95);
-      ctx.font = 'bold 10px monospace';
-      ctx.fillText(m.label, x, y - 10);
-      ctx.fillStyle = C; ctx.font = '8px monospace';
-      ctx.globalAlpha = t(alpha * la * 0.75);
-      ctx.fillText(slot.readout, x, y - 22);
-    }
-
+    });
     ctx.restore();
   }
 
-  // ── STATE ─────────────────────────────────────────────────────────────────
-  let tick = 0;
-  let reticleAngle = 0;
-
-  // Corner panel
-  const PANEL_W = 220, PANEL_H = 105;
-  const panelX = () => W - PANEL_W - 20;
-  const panelY = () => H - PANEL_H - 100;
-
-  // Circuit traces (static layout, recomputed on resize)
-  let traces = [];
-  function buildTraces() {
-    traces = [
-      { x1: 20,  y1: H*0.35, x2: 90,  y2: H*0.55 },
-      { x1: 20,  y1: H*0.60, x2: 75,  y2: H*0.75 },
-      { x1: W-20,y1: H*0.25, x2: W-85, y2: H*0.42 },
-      { x1: W-20,y1: H*0.65, x2: W-80, y2: H*0.78 },
-    ];
+  // ── CALLOUT LINE (leader from annotation to scene centre) ─────────────────
+  function callout(x1, y1, x2, y2, label, alpha) {
+    ctx.save();
+    // Dashed leader
+    stroke(alpha * 0.55, 0.8, 5);
+    ctx.setLineDash([6, 5]);
+    ctx.beginPath(); ctx.moveTo(x1,y1); ctx.lineTo(x2,y2); ctx.stroke();
+    ctx.setLineDash([]);
+    // End dot
+    fill(alpha * 0.8, 6);
+    ctx.beginPath(); ctx.arc(x2, y2, 2.5, 0, Math.PI*2); ctx.fill();
+    // Origin diamond
+    ctx.save();
+    ctx.translate(x1, y1); ctx.rotate(Math.PI/4);
+    rect(-3, -3, 6, 6, alpha * 0.7, 1);
+    ctx.restore();
+    if (label) text(label, x1+8, y1-6, 7.5, alpha * 0.85);
+    ctx.restore();
   }
-  buildTraces();
-  window.addEventListener('resize', buildTraces);
+
+  // ── HUD PANEL ─────────────────────────────────────────────────────────────
+  function panel(x, y, w, h, title, lines, alpha) {
+    ctx.save();
+    // Fill
+    ctx.globalAlpha = alpha * TINT * 0.1;
+    ctx.fillStyle   = '#003344';
+    ctx.fillRect(x, y, w, h);
+    // Header fill
+    ctx.globalAlpha = alpha * TINT * 0.18;
+    ctx.fillRect(x, y, w, 18);
+    ctx.restore();
+    rect(x, y, w, h, alpha * 0.55, 1);
+    line(x, y+18, x+w, y+18, alpha * 0.4, 0.5);
+    text(title, x+7, y+13, 7.5, alpha * 0.95, true);
+    lines.forEach((l, i) => text(l, x+7, y+30+i*14, 7.5, alpha * 0.7));
+  }
+
+  // ── ORTHOGRAPHIC SIDE VIEW (excavator left profile) ───────────────────────
+  // Drawn in bottom-left corner, scales to fit
+  function sideView(ox, oy, sc, alpha) {
+    ctx.save();
+    // Undercarriage
+    rect(ox,       oy+60*sc, 160*sc, 18*sc, alpha*0.7, 1);
+    circle(ox+18*sc,  oy+70*sc, 14*sc, alpha*0.5, 0.8); // sprocket
+    circle(ox+142*sc, oy+70*sc, 14*sc, alpha*0.5, 0.8);
+    [40,65,90,115].forEach(x => circle(ox+x*sc, oy+74*sc, 8*sc, alpha*0.35, 0.6));
+
+    // Body
+    rect(ox+20*sc, oy+20*sc, 120*sc, 42*sc, alpha*0.8, 1);
+    // Cab
+    rect(ox+20*sc, oy+0,     55*sc,  22*sc, alpha*0.8, 1);
+    // Counterweight
+    rect(ox+125*sc,oy+25*sc, 20*sc,  32*sc, alpha*0.6, 0.8);
+    // Exhaust
+    line(ox+55*sc, oy+0, ox+55*sc, oy-22*sc, alpha*0.6, 1);
+
+    // Boom (kinked)
+    const bx=ox+55*sc, by=oy+18*sc;
+    line(bx, by, bx+45*sc, by-55*sc, alpha*0.9, 1.5);  // lower
+    line(bx+45*sc, by-55*sc, bx+80*sc, by-90*sc, alpha*0.9, 1.2); // upper
+    // Stick
+    line(bx+80*sc, by-90*sc, bx+90*sc, by-30*sc, alpha*0.85, 1.2);
+    // Bucket arc
+    arc(bx+90*sc, by-30*sc, 18*sc, 0.3, Math.PI*0.85, alpha*0.8, 1.2);
+
+    text('VISTA LATERAL  1:50', ox, oy+90*sc, 7.5, alpha*0.7, true);
+    ctx.restore();
+  }
+
+  // ── FRONT VIEW (simplified) ───────────────────────────────────────────────
+  function frontView(ox, oy, sc, alpha) {
+    ctx.save();
+    // Tracks (two rectangles)
+    rect(ox,         oy+50*sc, 22*sc, 30*sc, alpha*0.6, 0.8);
+    rect(ox+78*sc,   oy+50*sc, 22*sc, 30*sc, alpha*0.6, 0.8);
+    // Body
+    rect(ox+15*sc,   oy+20*sc, 70*sc, 32*sc, alpha*0.75, 1);
+    // Cab
+    rect(ox+20*sc,   oy+2*sc,  40*sc, 20*sc, alpha*0.75, 1);
+    // Centre line
+    ctx.save();
+    stroke(alpha*0.3, 0.6, 3);
+    ctx.setLineDash([4,4]);
+    ctx.beginPath(); ctx.moveTo(ox+50*sc, oy); ctx.lineTo(ox+50*sc, oy+82*sc); ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.restore();
+    // Sym arrows
+    line(ox+25*sc, oy+88*sc, ox+50*sc, oy+88*sc, alpha*0.5, 0.8);
+    line(ox+75*sc, oy+88*sc, ox+50*sc, oy+88*sc, alpha*0.5, 0.8);
+    text('7.30m', ox+32*sc, oy+97*sc, 7, alpha*0.65);
+    text('VISTA FRONTAL', ox, oy+105*sc, 7.5, alpha*0.7, true);
+    ctx.restore();
+  }
+
+  // ── TOP VIEW (plan, simplified) ───────────────────────────────────────────
+  function topView(ox, oy, sc, alpha) {
+    ctx.save();
+    // Track outlines
+    rect(ox+0,      oy+10*sc, 120*sc, 22*sc, alpha*0.55, 0.8);
+    rect(ox+0,      oy+68*sc, 120*sc, 22*sc, alpha*0.55, 0.8);
+    // Rotating body (ellipse approx via rect)
+    rect(ox+10*sc,  oy+25*sc, 100*sc, 50*sc, alpha*0.75, 1);
+    // Cab bump
+    rect(ox+10*sc,  oy+30*sc, 30*sc,  40*sc, alpha*0.65, 0.8);
+    // Boom line (plan projection)
+    line(ox+60*sc, oy+40*sc, ox+130*sc, oy+30*sc, alpha*0.85, 1.5);
+    // Stick
+    line(ox+130*sc, oy+30*sc, ox+150*sc, oy+50*sc, alpha*0.8, 1.2);
+    text('PLANTA  1:50', ox, oy+100*sc, 7.5, alpha*0.7, true);
+    ctx.restore();
+  }
+
+  // ── ROAD SECTION ─────────────────────────────────────────────────────────
+  function roadSection(ox, oy, alpha) {
+    const lyr = [
+      { h:11, label:'CARPETA ASFALTICA 50mm',  bright:true  },
+      { h:16, label:'BASE GRANULAR 150mm',      bright:false },
+      { h:22, label:'SUBBASE 200mm',            bright:false },
+      { h:26, label:'SUBRASANTE',               bright:false },
+    ];
+    const w = 190; let cy = oy;
+    lyr.forEach(l => {
+      rect(ox, cy, w, l.h, alpha*(l.bright?0.75:0.45), 1);
+      text(l.label, ox+5, cy+l.h-3, 7, alpha*0.8, l.bright);
+      cy += l.h;
+    });
+    // Crown
+    ctx.save();
+    stroke(alpha*0.55, 1, 5);
+    ctx.beginPath(); ctx.moveTo(ox,0+oy); ctx.lineTo(ox+w/2, oy-9); ctx.lineTo(ox+w, oy); ctx.stroke();
+    ctx.restore();
+    text('SECCION TIPICA', ox, oy-14, 7.5, alpha*0.75, true);
+  }
+
+  // ── CIRCUIT TRACES ────────────────────────────────────────────────────────
+  function trace(x1, y1, x2, y2, alpha) {
+    const mx = x1 + (x2-x1)*0.55;
+    ctx.save();
+    stroke(alpha*0.4, 0.8, 5);
+    ctx.beginPath();
+    ctx.moveTo(x1,y1); ctx.lineTo(mx,y1); ctx.lineTo(mx,y2); ctx.lineTo(x2,y2);
+    ctx.stroke();
+    fill(alpha*0.7, 5);
+    [[mx,y1],[mx,y2]].forEach(([px,py]) => { ctx.beginPath(); ctx.arc(px,py,2,0,Math.PI*2); ctx.fill(); });
+    ctx.restore();
+  }
+
+  // ── DIM LINE ──────────────────────────────────────────────────────────────
+  function dimLine(x1,y1,x2,y2,label,alpha) {
+    ctx.save();
+    stroke(alpha*0.45, 0.7, 4);
+    ctx.setLineDash([5,5]);
+    ctx.beginPath(); ctx.moveTo(x1,y1); ctx.lineTo(x2,y2); ctx.stroke();
+    ctx.setLineDash([]);
+    fill(alpha*0.6,4);
+    [[x1,y1],[x2,y2]].forEach(([px,py])=>{ ctx.beginPath(); ctx.arc(px,py,2,0,Math.PI*2); ctx.fill(); });
+    text(label,(x1+x2)/2+4,(y1+y2)/2-4,7.5,alpha*0.75);
+    ctx.restore();
+  }
 
   // ── MAIN LOOP ─────────────────────────────────────────────────────────────
   function loop() {
-    ctx.clearRect(0, 0, W, H);
+    ctx.clearRect(0,0,W,H);
     drawGrid();
 
-    // Scan line
-    scanY = (scanY + 0.7) % H;
-    drawScanLine();
+    scanY = (scanY + 0.75) % H;
+    drawScan();
 
-    // Circuit traces
-    traces.forEach(tr => drawTrace(tr.x1, tr.y1, tr.x2, tr.y2, 0.3));
+    reticleA += 0.009;
 
-    // Corner reticle
-    reticleAngle += 0.008;
-    drawReticle(52, H - 52, 38, reticleAngle, 0.5);
-    drawReticle(W - 52, 52, 28, -reticleAngle * 1.3, 0.4);
+    // ── Reticles (anchored to corners)
+    drawReticle(54,      H-54,    40, 1,  0.52);
+    drawReticle(W-54,    54,      30, -1, 0.42);
+    drawReticle(W/2,     H-36,    18, 1,  0.25);
 
-    // 2D machines
-    for (let i = 0; i < SLOTS; i++) {
-      const s = slots[i];
-      if (s.phase === 'draw') {
-        s.alpha = Math.min(1, s.alpha + 0.018);
-        s.progress = Math.min(1, s.progress + 0.0035);
-        if (s.progress >= 1) { s.phase = 'hold'; s.holdTimer = 0; }
-      } else if (s.phase === 'hold') {
-        s.holdTimer++;
-        if (s.holdTimer > 200) s.phase = 'fade';
-      } else {
-        s.alpha = Math.max(0, s.alpha - 0.012);
-        if (s.alpha <= 0) slots[i] = newSlot();
-      }
-      drawMachine(s);
+    // ── Circuit traces (edges of screen, leading inward)
+    trace(22, H*0.30, 80,  H*0.48, 0.35);
+    trace(22, H*0.62, 75,  H*0.75, 0.30);
+    trace(W-22, H*0.28, W-80, H*0.45, 0.30);
+    trace(W-22, H*0.68, W-75, H*0.80, 0.28);
+
+    // ── Orthographic views — positioned in margins, callouts to scene centre
+    const CX = W/2, CY = H/2; // rough 3D scene centre on screen
+
+    // Side view — bottom left
+    if (W > 700) {
+      const svX = 28, svY = H - 220, svSc = 0.95;
+      const svAlpha = 0.55 + 0.06*Math.sin(tick*0.017);
+      sideView(svX, svY, svSc, svAlpha);
+      rect(svX-8, svY-24, 175, 210, svAlpha*0.35, 0.6);
+      callout(svX+75, svY-10, CX*0.55, CY*0.85, 'BOOM L=4.2m', svAlpha*0.55);
     }
 
-    // Road cross-section panel
-    const px = panelX(), py = panelY();
-    drawRoadSection(px, py - 90, 0.5 + 0.08 * Math.sin(tick * 0.018));
-    glowRect(px - 12, py - 108, PANEL_W + 14, 118, 0.25);
-    glowText('SECCION TRANSVERSAL TIPICA', px - 6, py - 113, 7.5, 0.55, true);
+    // Front view — top right
+    if (W > 800) {
+      const fvX = W-175, fvY = 85, fvSc = 0.9;
+      const fvAlpha = 0.5 + 0.05*Math.sin(tick*0.02 + 1);
+      frontView(fvX, fvY, fvSc, fvAlpha);
+      rect(fvX-8, fvY-18, 118, 130, fvAlpha*0.3, 0.6);
+      callout(fvX+55, fvY+115, CX*1.1, CY*0.7, 'PISTA 2.7m', fvAlpha*0.5);
+    }
 
-    // Dim lines on cross section
-    dimLine(px - 12, py - 108, px - 12, py + 10, '82mm', 0.6);
+    // Top / plan view — bottom right
+    if (W > 900) {
+      const tvX = W-200, tvY = H-170, tvSc = 0.72;
+      const tvAlpha = 0.45 + 0.05*Math.sin(tick*0.019 + 2);
+      topView(tvX, tvY, tvSc, tvAlpha);
+      rect(tvX-8, tvY-18, 135, 142, tvAlpha*0.3, 0.6);
+      callout(tvX+50, tvY-4, CX*1.05, CY*1.1, 'RADIO GIRO 5.5m', tvAlpha*0.48);
+    }
 
-    // Floating spec panel top-left
-    if (tick > 60) {
-      drawPanel(20, 60, 185, 102, 'DATOS DE PROYECTO', [
+    // Road cross-section — top left
+    const rsX = 28, rsY = 95;
+    roadSection(rsX, rsY, 0.5 + 0.06*Math.sin(tick*0.016));
+    dimLine(rsX-10, rsY, rsX-10, rsY+75, '75mm', 0.5);
+
+    // ── Central HUD data panel
+    panel(
+      W/2 - 110, H - 80, 220, 60,
+      'ESTADO OPERACION',
+      ['CICLO: ' + String(Math.floor((tick % 714)/7.14)).padStart(3,'0') + '%   VEL: 12 km/h',
+       'CARGA: 8.4 T    PROF: 3.20m'],
+      0.55 + 0.08*Math.sin(tick*0.04)
+    );
+
+    // ── Top-left project spec panel (delayed entry)
+    if (tick > 90) {
+      const pAlpha = Math.min(0.6, (tick-90)/60 * 0.6);
+      panel(28, H*0.25, 195, 116, 'DATOS DEL PROYECTO', [
         'NORMA: INVIAS 2022',
-        'VELOCIDAD: 60 km/h',
-        'TRAFICO: NT2',
+        'VEL DISENO: 60 km/h',
+        'TRAFICO: NT-2',
         'VIDA UTIL: 20 anos',
-        'CBR DISENHO: 8.5%',
-      ], 0.5 + 0.06 * Math.sin(tick * 0.022));
+        'CBR: 8.5%',
+      ], pAlpha);
     }
 
-    // Small floating coords
-    if (tick % 90 === 0) {
-      const rx = 120 + Math.random() * (W - 300);
-      const ry = 60  + Math.random() * (H - 160);
-      glowText(`${(rx/10).toFixed(1)}, ${(ry/10).toFixed(1)}`, rx, ry, 8, 0.22);
-    }
-
-    // Top-right status
-    glowText('SISTEMA ACTIVO', W - 140, 30, 8, 0.45 + 0.12*Math.sin(tick*0.05), true);
-    glowText(`FRAME ${String(tick).padStart(5,'0')}`, W - 140, 44, 7, 0.3);
+    // ── Status top-right
+    const blink = Math.sin(tick*0.06) > 0;
+    text('SISTEMA ACTIVO', W-148, 30, 8, blink ? 0.85 : 0.55, blink);
+    text('EXCAVAR INGENIERIA', W-165, 44, 7.5, 0.45);
+    text(`T:${String(tick).padStart(6,'0')}`, W-100, 58, 7, 0.28);
 
     tick++;
     requestAnimationFrame(loop);

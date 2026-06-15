@@ -3,15 +3,13 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Excavar Ingeniería — Infraestructura Vial</title>
-  <meta name="description" content="Ingeniería civil especializada en construcción y diseño de infraestructura vial. Carreteras, movimiento de tierras y supervisión de obras.">
+  <title></title>
+  <meta name="description" content="">
 
-  <!-- Favicons (existing) -->
   <link rel="apple-touch-icon" sizes="180x180" href="icos/apple-icon-180x180.png">
   <link rel="icon" type="image/png" sizes="32x32" href="icos/favicon-32x32.png">
   <link rel="icon" type="image/png" sizes="16x16" href="icos/favicon-16x16.png">
 
-  <!-- Fonts -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;700&family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet">
@@ -21,50 +19,36 @@
 </head>
 <body>
 
-  <!-- Animated blueprint background -->
   <canvas id="blueprint-canvas"></canvas>
 
   <!-- ── NAV ── -->
   <nav>
     <a class="nav-logo" href="#hero">EXCAVAR<span>.ING</span></a>
     <ul>
-      <li><a href="#about">Nosotros</a></li>
-      <li><a href="#services">Servicios</a></li>
-      <li><a href="#projects">Proyectos</a></li>
-      <li><a href="#contact">Contacto</a></li>
+      <li><a href="#about"    data-key="nav.about"></a></li>
+      <li><a href="#services" data-key="nav.services"></a></li>
+      <li><a href="#projects" data-key="nav.projects"></a></li>
+      <li><a href="#contact"  data-key="nav.contact"></a></li>
     </ul>
+    <button class="lang-toggle" id="lang-toggle" aria-label="Switch language">ES / EN</button>
   </nav>
 
   <!-- ── HERO ── -->
   <section id="hero">
     <div class="container">
       <div class="hero-inner">
-        <p class="hero-tag">Ingeniería Civil · Infraestructura Vial</p>
+        <p class="hero-tag" data-key="hero.tag"></p>
         <h1 class="hero-title">
-          Construimos<br><span class="accent">el camino</span><br>que conecta.
+          <span data-key="hero.title"></span><br>
+          <span class="accent" data-key="hero.accent"></span><br>
+          <span data-key="hero.title2"></span>
         </h1>
-        <p class="hero-subtitle">
-          Especialistas en diseño y construcción de infraestructura vial.
-          Carreteras, autopistas y obras de tierra con estándares de clase mundial.
-        </p>
+        <p class="hero-subtitle" data-key="hero.subtitle"></p>
         <div class="hero-cta">
-          <a href="#projects" class="btn btn-primary">Ver Proyectos</a>
-          <a href="#contact" class="btn btn-ghost">Contactar</a>
+          <a href="#projects" class="btn btn-primary" data-key="hero.cta1"></a>
+          <a href="#contact"  class="btn btn-ghost"   data-key="hero.cta2"></a>
         </div>
-        <div class="hero-stats">
-          <div>
-            <div class="stat-num">15+</div>
-            <div class="stat-label">Años de experiencia</div>
-          </div>
-          <div>
-            <div class="stat-num">200km</div>
-            <div class="stat-label">Vías construidas</div>
-          </div>
-          <div>
-            <div class="stat-num">40+</div>
-            <div class="stat-label">Proyectos completados</div>
-          </div>
-        </div>
+        <div class="hero-stats" id="hero-stats"></div>
       </div>
     </div>
   </section>
@@ -72,50 +56,11 @@
   <!-- ── ABOUT ── -->
   <section id="about" class="section-pad">
     <div class="container">
-      <p class="section-label fade-in">// sobre nosotros</p>
-      <h2 class="section-title fade-in">Ingeniería con propósito</h2>
+      <p class="section-label fade-in" data-key="about.label"></p>
+      <h2 class="section-title fade-in" data-key="about.title"></h2>
       <div class="about-grid">
-        <div class="about-text fade-in">
-          <p>
-            Excavar Ingeniería nació de la convicción de que la infraestructura vial es el motor
-            del desarrollo. Con más de 15 años en el sector, hemos ejecutado proyectos de
-            pavimentación, terracería y supervisión en regiones desafiantes del país.
-          </p>
-          <p>
-            Nuestro equipo combina experiencia de campo con herramientas modernas de topografía,
-            diseño geométrico y control de calidad para entregar obras que perduran.
-          </p>
-          <p>
-            Trabajamos con entidades públicas, contratistas y fondos de inversión,
-            adaptándonos a los requerimientos técnicos y normativos de cada proyecto.
-          </p>
-        </div>
-        <div class="about-specs fade-in">
-          <div class="spec-row">
-            <span class="spec-key">Especialidad</span>
-            <span class="spec-val">Infraestructura Vial</span>
-          </div>
-          <div class="spec-row">
-            <span class="spec-key">Normativa</span>
-            <span class="spec-val">INVIAS / AASHTO</span>
-          </div>
-          <div class="spec-row">
-            <span class="spec-key">Software</span>
-            <span class="spec-val">Civil 3D · HEC-RAS</span>
-          </div>
-          <div class="spec-row">
-            <span class="spec-key">Topografía</span>
-            <span class="spec-val">GPS RTK · Drones</span>
-          </div>
-          <div class="spec-row">
-            <span class="spec-key">Control</span>
-            <span class="spec-val">Laboratorio en campo</span>
-          </div>
-          <div class="spec-row">
-            <span class="spec-key">Zona de operación</span>
-            <span class="spec-val">Nacional</span>
-          </div>
-        </div>
+        <div class="about-text fade-in" id="about-body"></div>
+        <div class="about-specs fade-in" id="about-specs"></div>
       </div>
     </div>
   </section>
@@ -123,117 +68,20 @@
   <!-- ── SERVICES ── -->
   <section id="services" class="section-pad">
     <div class="container">
-      <p class="section-label fade-in">// servicios</p>
-      <h2 class="section-title fade-in">Lo que hacemos</h2>
-      <p class="section-desc fade-in">
-        Desde el estudio de suelos hasta la entrega final, cubrimos todas las etapas
-        de un proyecto vial.
-      </p>
-      <div class="services-grid">
-
-        <div class="service-card glass fade-in">
-          <span class="service-icon">01</span>
-          <h3>Diseño Geométrico Vial</h3>
-          <p>Trazado horizontal y vertical, sección transversal, radios de curvatura y señalización según norma.</p>
-        </div>
-
-        <div class="service-card glass fade-in">
-          <span class="service-icon">02</span>
-          <h3>Movimiento de Tierras</h3>
-          <p>Cortes, rellenos, balances de masa y compactación con control de densidad en campo.</p>
-        </div>
-
-        <div class="service-card glass fade-in">
-          <span class="service-icon">03</span>
-          <h3>Construcción de Pavimentos</h3>
-          <p>Subbase, base granular, carpeta asfáltica y concreto rígido. Control de temperatura y mezclas.</p>
-        </div>
-
-        <div class="service-card glass fade-in">
-          <span class="service-icon">04</span>
-          <h3>Topografía y Replanteo</h3>
-          <p>Levantamientos con GPS RTK y drones, modelos digitales de terreno y replanteo de obra.</p>
-        </div>
-
-        <div class="service-card glass fade-in">
-          <span class="service-icon">05</span>
-          <h3>Supervisión de Obras</h3>
-          <p>Interventoría técnica, control de calidad, seguimiento de cronograma y reportes de avance.</p>
-        </div>
-
-        <div class="service-card glass fade-in">
-          <span class="service-icon">06</span>
-          <h3>Estudios y Diseños</h3>
-          <p>Estudios de suelos, hidrología, diseño de drenajes, obras de arte y presupuestos de obra.</p>
-        </div>
-
-      </div>
+      <p class="section-label fade-in" data-key="services.label"></p>
+      <h2 class="section-title fade-in" data-key="services.title"></h2>
+      <p class="section-desc fade-in" data-key="services.desc"></p>
+      <div class="services-grid" id="services-grid"></div>
     </div>
   </section>
 
   <!-- ── PROJECTS ── -->
   <section id="projects" class="section-pad">
     <div class="container">
-      <p class="section-label fade-in">// proyectos</p>
-      <h2 class="section-title fade-in">Obras ejecutadas</h2>
-      <p class="section-desc fade-in">Algunos proyectos representativos de nuestra trayectoria.</p>
-      <div class="projects-grid">
-
-        <div class="project-card glass fade-in">
-          <div class="project-thumb"><span class="project-num">01</span></div>
-          <div class="project-body">
-            <p class="project-tag">Pavimentación · 2023</p>
-            <h3>Vía terciaria municipio de Pueblo Rico</h3>
-            <p>18 km de pavimento flexible en zona montañosa. Movimiento de 120,000 m³ de material.</p>
-          </div>
-        </div>
-
-        <div class="project-card glass fade-in">
-          <div class="project-thumb"><span class="project-num">02</span></div>
-          <div class="project-body">
-            <p class="project-tag">Diseño y Construcción · 2022</p>
-            <h3>Corredor vial departamental — Risaralda</h3>
-            <p>32 km de rehabilitación de carretera secundaria. Diseño geométrico y obras de drenaje.</p>
-          </div>
-        </div>
-
-        <div class="project-card glass fade-in">
-          <div class="project-thumb"><span class="project-num">03</span></div>
-          <div class="project-body">
-            <p class="project-tag">Supervisión · 2021</p>
-            <h3>Terracería proyecto minero — Chocó</h3>
-            <p>Interventoría de 45 km de vía de acceso a proyecto minero. Control de compactación y drenaje.</p>
-          </div>
-        </div>
-
-        <div class="project-card glass fade-in">
-          <div class="project-thumb"><span class="project-num">04</span></div>
-          <div class="project-body">
-            <p class="project-tag">Diseño · 2020</p>
-            <h3>Urbanismo vial zona industrial</h3>
-            <p>Diseño de pavimento rígido para zona industrial. 8,500 m² de concreto hidráulico.</p>
-          </div>
-        </div>
-
-        <div class="project-card glass fade-in">
-          <div class="project-thumb"><span class="project-num">05</span></div>
-          <div class="project-body">
-            <p class="project-tag">Drenaje · 2019</p>
-            <h3>Sistema de drenaje vial — Caldas</h3>
-            <p>Diseño y construcción de cunetas, alcantarillas y box coulvert en vía secundaria.</p>
-          </div>
-        </div>
-
-        <div class="project-card glass fade-in">
-          <div class="project-thumb"><span class="project-num">06</span></div>
-          <div class="project-body">
-            <p class="project-tag">Topografía · 2018</p>
-            <h3>Levantamiento topográfico corredor vial</h3>
-            <p>52 km de levantamiento con GPS RTK. Modelo digital de terreno para diseño de variante.</p>
-          </div>
-        </div>
-
-      </div>
+      <p class="section-label fade-in" data-key="projects.label"></p>
+      <h2 class="section-title fade-in" data-key="projects.title"></h2>
+      <p class="section-desc fade-in" data-key="projects.desc"></p>
+      <div class="projects-grid" id="projects-grid"></div>
     </div>
   </section>
 
@@ -242,37 +90,33 @@
     <div class="container">
       <div class="contact-card glass">
         <div class="contact-left fade-in">
-          <p class="section-label">// contacto</p>
-          <h2 class="section-title">Hablemos de<br>su proyecto</h2>
-          <p class="section-desc">
-            Cuéntenos sobre su obra. Respondemos en menos de 24 horas.
-          </p>
+          <p class="section-label" data-key="contact.label"></p>
+          <h2 class="section-title" id="contact-title"></h2>
+          <p class="section-desc" data-key="contact.desc"></p>
           <div class="contact-links">
             <a href="mailto:info@excavarah.com" class="contact-link">
-              <span class="contact-link-icon">@</span>
-              info@excavarah.com
+              <span class="contact-link-icon">@</span>info@excavarah.com
             </a>
             <a href="https://www.linkedin.com/in/muygrafico" target="_blank" class="contact-link">
-              <span class="contact-link-icon">in</span>
-              LinkedIn
+              <span class="contact-link-icon">in</span>LinkedIn
             </a>
           </div>
         </div>
         <div class="contact-right fade-in">
-          <form class="contact-form">
+          <form class="contact-form" id="contact-form">
             <div class="form-group">
-              <label for="name">Nombre</label>
-              <input id="name" type="text" placeholder="Su nombre" required>
+              <label for="fname" data-key="contact.form.name"></label>
+              <input id="fname" type="text" required>
             </div>
             <div class="form-group">
-              <label for="email">Correo</label>
-              <input id="email" type="email" placeholder="correo@empresa.com" required>
+              <label for="femail" data-key="contact.form.email"></label>
+              <input id="femail" type="email" required>
             </div>
             <div class="form-group">
-              <label for="msg">Mensaje</label>
-              <textarea id="msg" placeholder="Cuéntenos sobre su proyecto..." required></textarea>
+              <label for="fmsg" data-key="contact.form.msg"></label>
+              <textarea id="fmsg" required></textarea>
             </div>
-            <button type="submit" class="btn btn-primary">ENVIAR MENSAJE</button>
+            <button type="submit" class="btn btn-primary" data-key="contact.form.submit"></button>
           </form>
         </div>
       </div>
@@ -281,10 +125,11 @@
 
   <!-- ── FOOTER ── -->
   <footer>
-    <span>© <span id="year"></span> Excavar Ingeniería · Todos los derechos reservados</span>
-    <span>Diseñado con precisión · <a href="mailto:info@excavarah.com">info@excavarah.com</a></span>
+    <span>© <span id="year"></span> <span data-key="footer.copy"></span></span>
+    <span><span data-key="footer.tagline"></span> · <a href="mailto:info@excavarah.com">info@excavarah.com</a></span>
   </footer>
 
+  <script src="js/content.js"></script>
   <script src="js/blueprint.js"></script>
   <script src="js/excavator3d.js"></script>
   <script src="js/main.js"></script>

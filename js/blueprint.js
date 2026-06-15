@@ -1,7 +1,7 @@
 (() => {
   // ── TINT ─────────────────────────────────────────────────────────────────
-  // Controls opacity of the 2D overlay (grid dots + scanline + text)
-  const TINT = 0.50;
+  const TINT      = 0.50;
+  const GRID_TINT = 0.35;
   // ─────────────────────────────────────────────────────────────────────────
 
   const canvas = document.getElementById('blueprint-canvas');
@@ -16,8 +16,6 @@
   resize();
 
   // ── GRID ──────────────────────────────────────────────────────────────────
-  // Tune independently from TINT
-  const GRID_TINT = 0.35;
   const GRID = 44;
   function drawGrid() {
     ctx.save();
@@ -45,67 +43,182 @@
     ctx.fillRect(0, scanY-70, W, 140);
   }
 
-  // ── TEXT ──────────────────────────────────────────────────────────────────
+  // ── TEXT HELPERS ──────────────────────────────────────────────────────────
+  const GLITCH_CHARS = '!@#$%&?<>[]{}|\\^~';
+  function glitch(str, intensity) {
+    if (intensity <= 0) return str;
+    return str.split('').map(c =>
+      c !== ' ' && Math.random() < intensity
+        ? GLITCH_CHARS[Math.floor(Math.random() * GLITCH_CHARS.length)]
+        : c
+    ).join('');
+  }
+
   function txt(str, x, y, size, alpha, bright) {
     ctx.save();
     ctx.font        = `${size||8}px 'JetBrains Mono',monospace`;
     ctx.fillStyle   = bright ? '#e8f8ff' : C;
-    ctx.shadowColor = C; ctx.shadowBlur = bright ? 10 : 5;
+    ctx.shadowColor = C;
+    ctx.shadowBlur  = bright ? 10 : 5;
     ctx.globalAlpha = alpha * TINT;
     ctx.fillText(str, x, y);
     ctx.restore();
   }
 
-  // ── PROJECT 3D WORLD POINT → SCREEN (uses Three.js camera from excavator3d)
+  // ── TYPEWRITER STATE ──────────────────────────────────────────────────────
+  // Each label can be in 'typing' | 'hold' | 'erasing' phase
+  class Typewriter {
+    constructor(str, speed = 2, holdFrames = 240, eraseSpeed = 3) {
+      this.full       = str;
+      this.speed      = speed;      // chars per N frames
+      this.holdFrames = holdFrames;
+      this.eraseSpeed = eraseSpeed;
+      this.pos        = 0;
+      this.phase      = 'typing';
+      this.timer      = 0;
+      this.cursor     = true;
+    }
+    update() {
+      this.timer++;
+      if (this.phase === 'typing') {
+        if (this.timer % this.speed === 0) this.pos = Math.min(this.pos + 1, this.full.length);
+        if (this.pos >= this.full.length) { this.phase = 'hold'; this.timer = 0; }
+      } else if (this.phase === 'hold') {
+        if (this.timer >= this.holdFrames) { this.phase = 'erasing'; this.timer = 0; }
+      } else {
+        if (this.timer % this.eraseSpeed === 0) this.pos = Math.max(this.pos - 1, 0);
+        if (this.pos <= 0) { this.phase = 'typing'; this.timer = 0; }
+      }
+      this.cursor = this.phase !== 'hold' || Math.sin(this.timer * 0.15) > 0;
+    }
+    get display() {
+      const s = this.full.slice(0, this.pos);
+      return s + (this.cursor && this.phase !== 'hold' ? '_' : '');
+    }
+  }
+
+  // ── LIVE NUMBER STREAMS ───────────────────────────────────────────────────
+  // Smoothly animated sensor readouts
+  class LiveVal {
+    constructor(base, range, decimals, unit, speed = 0.008) {
+      this.base     = base;
+      this.range    = range;
+      this.decimals = decimals;
+      this.unit     = unit;
+      this.speed    = speed;
+      this.t        = Math.random() * Math.PI * 2;
+      this.t2       = Math.random() * Math.PI * 2;
+    }
+    update() { this.t += this.speed; this.t2 += this.speed * 0.37; }
+    get val() {
+      return (this.base + Math.sin(this.t) * this.range * 0.7 + Math.sin(this.t2) * this.range * 0.3)
+        .toFixed(this.decimals);
+    }
+    get str() { return `${this.val}${this.unit}`; }
+  }
+
+  // ── PROJECT 3D → SCREEN ───────────────────────────────────────────────────
   function project(wx, wy, wz) {
     const cam = window.__excCam;
     if (!cam || !window.THREE) return null;
     const v = new THREE.Vector3(wx, wy, wz);
     v.project(cam);
-    if (v.z > 1) return null; // behind camera
+    if (v.z > 1) return null;
     return { x: (v.x+1)/2*W, y: (-v.y+1)/2*H };
   }
 
-  // ── LABELS ANCHORED TO 3D WORLD POSITIONS ─────────────────────────────────
-  const labels = [
-    { wx:-7.8, wy: 1.4, wz:0,    str:'VISTA LATERAL  1:50',     bright:true },
-    { wx: 5.5, wy: 1.2, wz:-7,   str:'VISTA FRONTAL  1:50',     bright:true },
-    { wx: 5.5, wy: 5.1, wz: 1.5, str:'DATOS OPERACION',          bright:true },
-    { wx: 3.5, wy: 4.2, wz: 0,   str:'BOOM 4.2m / STICK 2.7m',  bright:false },
-    { wx:-1.4, wy:-1.1, wz: 0,   str:'2.7m',                     bright:false }, // track width
-    { wx: 3.2, wy: 1.5, wz: 0,   str:'5.4m',                     bright:false }, // machine height
+  // ── LABELS ────────────────────────────────────────────────────────────────
+  const labelPositions = [
+    { wx:-7.8, wy:1.4,  wz:0,   bright:true  },
+    { wx: 5.5, wy:1.2,  wz:-7,  bright:true  },
+    { wx: 5.5, wy:5.1,  wz:1.5, bright:true  },
+    { wx: 3.5, wy:4.2,  wz:0,   bright:false },
+    { wx:-1.4, wy:-1.1, wz:0,   bright:false },
+    { wx: 3.2, wy:1.5,  wz:0,   bright:false },
   ];
+
+  // Typewriters — rebuilt when lang changes
+  let labelDefs = [];
+  let lastLang  = null;
+
+  function buildLabels(lang) {
+    const strings = content[lang].bg.labels;
+    labelDefs = labelPositions.map((pos, i) => ({
+      ...pos,
+      tw: Object.assign(new Typewriter(strings[i] || '', 3, 300), { timer: -i * 38 }),
+    }));
+  }
+
+  // ── LIVE SENSOR VALUES ────────────────────────────────────────────────────
+  const sensors = {
+    load:  new LiveVal(8.4,  0.6,  1, 'T'),
+    depth: new LiveVal(3.20, 0.15, 2, 'm'),
+    vel:   new LiveVal(12.0, 1.5,  1, 'km/h'),
+    cbr:   new LiveVal(8.5,  0.4,  1, '%'),
+    comp:  new LiveVal(98.0, 0.8,  1, '%'),
+    temp:  new LiveVal(145,  4,    0, 'C'),
+  };
+
+  // ── PHASE DISPLAY ─────────────────────────────────────────────────────────
+  const PHASE_BREAKS = [0.28, 0.50, 0.65, 0.78, 0.88, 1.0];
+  let currentPhase = '';
+  let phaseGlitch  = 0;
 
   // ── MAIN LOOP ─────────────────────────────────────────────────────────────
   function loop() {
     ctx.clearRect(0, 0, W, H);
     drawGrid();
-
     scanY = (scanY + 0.75) % H;
     drawScan();
 
-    // Projected 3D labels (appear after excavator3d loads camera)
-    labels.forEach(l => {
+    // Sync language
+    const lang = window.__lang || LANG;
+    if (lang !== lastLang) { buildLabels(lang); lastLang = lang; }
+    const bg = content[lang].bg;
+
+    // Update animated values
+    Object.values(sensors).forEach(s => s.update());
+    labelDefs.forEach(l => l.tw.update());
+
+    // Phase detection
+    const cyclePos = (tick * 0.0014 * (window.__excSpeed || 0.18)) % 1;
+    const newPhase = bg.phases[PHASE_BREAKS.findIndex(b => cyclePos < b)];
+    if (newPhase !== currentPhase) { currentPhase = newPhase; phaseGlitch = 18; }
+    if (phaseGlitch > 0) phaseGlitch--;
+
+    // Projected 3D labels
+    labelDefs.forEach(l => {
       const s = project(l.wx, l.wy, l.wz);
-      if (s) txt(l.str, s.x, s.y, 7.5, 0.72, l.bright);
+      if (!s) return;
+      const flicker = 0.65 + 0.25 * Math.sin(tick * 0.04 + l.wx);
+      txt(l.tw.display, s.x, s.y, 7.5, flicker, l.bright);
     });
 
-    // Status overlay (top-right, always screen-space)
-    const blink = Math.sin(tick*0.07) > 0;
-    txt('SISTEMA ACTIVO',    W-152, 30,  8, blink?0.9:0.5, blink);
-    txt('EXCAVAR INGENIERIA', W-168, 44,  7.5, 0.45);
-    txt(`T:${String(tick).padStart(6,'0')}`, W-108, 58, 7, 0.25);
+    // Status top-right
+    const blink = Math.sin(tick * 0.07) > 0;
+    txt(bg.status,  W-152, 30, 8,   blink ? 0.9 : 0.5, blink);
+    txt(bg.company, W-168, 44, 7.5, 0.4 + 0.1*Math.sin(tick*0.03));
+    txt(`T:${String(tick).padStart(6,'0')}`, W-108, 58, 7, 0.28);
 
-    // Bottom centre HUD data
-    const cycle = (tick * 0.0014 % 1);
-    const phase =
-      cycle < 0.28 ? 'ALCANCE' :
-      cycle < 0.50 ? 'EXCAVACION' :
-      cycle < 0.65 ? 'ELEVACION' :
-      cycle < 0.78 ? 'GIRO' :
-      cycle < 0.88 ? 'DESCARGA' : 'RETORNO';
-    txt(`FASE: ${phase}`, W/2 - 55, H-24, 8, 0.65, true);
-    txt('CARGA: 8.4T   PROF: 3.20m   VEL: 12 km/h', W/2 - 155, H-10, 7.5, 0.5);
+    // Live sensor panel (bottom-left)
+    const sx = 22, sy = H - 88;
+    const sf = 0.55 + 0.15 * Math.sin(tick * 0.05);
+    txt(bg.telemetry,                                          sx, sy,    7.5, sf,      true);
+    txt(`${bg.load.padEnd(7)}: ${sensors.load.str.padStart(8)}`,  sx, sy+14, 7.5, sf*0.85);
+    txt(`${bg.depth.padEnd(7)}: ${sensors.depth.str.padStart(8)}`, sx, sy+27, 7.5, sf*0.85);
+    txt(`${bg.speed.padEnd(7)}: ${sensors.vel.str.padStart(8)}`,   sx, sy+40, 7.5, sf*0.80);
+    txt(`CBR${' '.repeat(4)}: ${sensors.cbr.str.padStart(8)}`,    sx, sy+53, 7.5, sf*0.75);
+    txt(`COMPACT: ${sensors.comp.str.padStart(8)}`,                sx, sy+66, 7.5, sf*0.75);
+
+    // Phase (bottom centre)
+    const phaseStr  = glitch(`${currentPhase || bg.phases[0]}`, phaseGlitch / 18 * 0.4);
+    const phaseAlpha = 0.7 + 0.2 * Math.sin(tick * 0.08);
+    txt(phaseStr, W/2 - 50, H - 22, 8.5, phaseAlpha, true);
+
+    // Bottom strip
+    const sa = 0.45 + 0.1*Math.sin(tick*0.06);
+    txt(`${bg.load} ${sensors.load.str}   ${bg.depth} ${sensors.depth.str}   ${bg.temp} ${sensors.temp.str}`,
+      W/2 - 120, H - 8, 7.5, sa);
 
     tick++;
     requestAnimationFrame(loop);

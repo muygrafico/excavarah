@@ -76,6 +76,23 @@ nav ul a {
 }
 nav ul a:hover { color: var(--cyan); }
 
+.lang-toggle {
+  background: transparent;
+  border: 1px solid var(--glass-border);
+  color: var(--cyan);
+  font-family: var(--mono);
+  font-size: 0.75rem;
+  letter-spacing: 0.1em;
+  padding: 6px 12px;
+  border-radius: 3px;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+.lang-toggle:hover {
+  border-color: var(--cyan);
+  box-shadow: 0 0 10px rgba(0,200,255,0.2);
+}
+
 /* ── LAYOUT ── */
 section {
   position: relative;

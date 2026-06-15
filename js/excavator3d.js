@@ -1,0 +1,538 @@
+(() => {
+  // ── TINT CONTROL ───────────────────────────────────────────────────────────
+  // 0 = invisible, 1 = full intensity
+  const TINT = 0.9;
+  // ──────────────────────────────────────────────────────────────────────────
+
+  const THREE = window.THREE;
+  if (!THREE) { console.warn('Three.js not loaded'); return; }
+
+  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  renderer.setClearColor(0x000000, 0);
+  renderer.domElement.id = 'excavator-canvas';
+  renderer.domElement.style.cssText = 'position:fixed;inset:0;z-index:0;pointer-events:none;';
+  const blueprintCanvas = document.getElementById('blueprint-canvas');
+  document.body.insertBefore(renderer.domElement, blueprintCanvas);
+
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(42, 1, 0.1, 500);
+
+  function setSize() {
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    camera.aspect = window.innerWidth / window.innerHeight;
+    camera.updateProjectionMatrix();
+  }
+  window.addEventListener('resize', setSize);
+  setSize();
+
+  // ── MATERIALS ─────────────────────────────────────────────────────────────
+  const lineMat = new THREE.LineBasicMaterial({
+    color: 0x00c8ff, transparent: true, opacity: TINT,
+  });
+  const lineDimMat = new THREE.LineBasicMaterial({
+    color: 0x00c8ff, transparent: true, opacity: TINT * 0.35,
+  });
+
+  function E(geo, mat) {
+    return new THREE.LineSegments(new THREE.EdgesGeometry(geo), mat || lineMat);
+  }
+
+  // Helper: tapered box (like an H-beam flange) — two side plates
+  function twoPlates(length, w, h, segments, zSep) {
+    const g = new THREE.Group();
+    // Use cylinder for taper: radiusTop, radiusBottom, height, radialSegs, heightSegs
+    // But for a structural plate look, use BoxGeometry with many height segments
+    const geo = new THREE.BoxGeometry(w, length, h, 1, segments, 1);
+    [-zSep / 2, zSep / 2].forEach(z => {
+      const m = E(geo);
+      m.rotation.x = Math.PI / 2;
+      m.position.z = z;
+      g.add(m);
+    });
+    // Web plates top/bottom
+    const web = E(new THREE.BoxGeometry(w * 0.5, length, zSep * 0.6), lineDimMat);
+    web.rotation.x = Math.PI / 2;
+    g.add(web);
+    return g;
+  }
+
+  // ── ROOT ──────────────────────────────────────────────────────────────────
+  const root = new THREE.Group();
+  root.position.y = -1.2;
+  scene.add(root);
+
+  // ── UNDERCARRIAGE ─────────────────────────────────────────────────────────
+  const undercarriage = new THREE.Group();
+  root.add(undercarriage);
+
+  // Center X-frame
+  const xFrame = E(new THREE.BoxGeometry(1.1, 0.4, 2.6));
+  xFrame.position.y = 0.2;
+  undercarriage.add(xFrame);
+  // Cross braces
+  [[1.4, 0], [-1.4, 0]].forEach(([x]) => {
+    const brace = E(new THREE.BoxGeometry(0.22, 0.35, 2.6));
+    brace.position.set(x, 0.2, 0);
+    undercarriage.add(brace);
+  });
+
+  function makeTrack(zOff) {
+    const g = new THREE.Group();
+    g.position.z = zOff;
+
+    // Main frame rail
+    const rail = E(new THREE.BoxGeometry(4.8, 0.28, 0.22));
+    rail.position.y = 0.14;
+    g.add(rail);
+
+    // Sprocket (rear) — 16-sided cylinder with inner ring
+    function sprocket(x) {
+      const sg = new THREE.Group();
+      const outer = E(new THREE.CylinderGeometry(0.48, 0.48, 0.28, 16));
+      const inner = E(new THREE.CylinderGeometry(0.22, 0.22, 0.32, 12));
+      const hub   = E(new THREE.CylinderGeometry(0.09, 0.09, 0.36, 8));
+      // spokes
+      for (let i = 0; i < 8; i++) {
+        const spoke = E(new THREE.BoxGeometry(0.06, 0.34, 0.05));
+        spoke.rotation.z = (i / 8) * Math.PI * 2;
+        spoke.position.set(0.22 * Math.cos((i/8)*Math.PI*2), 0.22 * Math.sin((i/8)*Math.PI*2), 0);
+        sg.add(spoke);
+      }
+      sg.add(outer); sg.add(inner); sg.add(hub);
+      sg.rotation.x = Math.PI / 2;
+      sg.position.set(x, 0, 0);
+      return sg;
+    }
+    g.add(sprocket(-2.05));
+    g.add(sprocket(2.05));
+
+    // Top rollers (2)
+    [-0.7, 0.7].forEach(x => {
+      const r = E(new THREE.CylinderGeometry(0.14, 0.14, 0.22, 10));
+      r.rotation.x = Math.PI / 2;
+      r.position.set(x, 0.34, 0);
+      g.add(r);
+    });
+
+    // Bottom rollers (4)
+    [-1.4, -0.45, 0.45, 1.4].forEach(x => {
+      const r = E(new THREE.CylinderGeometry(0.19, 0.19, 0.28, 12));
+      r.rotation.x = Math.PI / 2;
+      r.position.set(x, -0.2, 0);
+      g.add(r);
+    });
+
+    // Track pads — 22 pads around perimeter
+    const PADS = 22;
+    const PAD_W = 0.58, PAD_H = 0.14, PAD_D = 0.85;
+    const rx = 2.05, ry = 0.46; // ellipse approx
+    for (let i = 0; i < PADS; i++) {
+      const a = (i / PADS) * Math.PI * 2;
+      // Parametric: bottom straight, top straight, ends curved
+      let px, py, rot;
+      if (a > 0.35 && a < Math.PI - 0.35) {
+        // bottom straight
+        px = rx * Math.cos(a);
+        py = -ry + 0.02;
+        rot = 0;
+      } else if (a > Math.PI + 0.35 && a < Math.PI * 2 - 0.35) {
+        // top straight
+        px = rx * Math.cos(a);
+        py = ry - 0.02;
+        rot = 0;
+      } else {
+        px = Math.cos(a) * rx;
+        py = Math.sin(a) * ry * 0.95;
+        rot = a + Math.PI / 2;
+      }
+      const pad = E(new THREE.BoxGeometry(PAD_W, PAD_H, PAD_D), lineDimMat);
+      pad.position.set(px, py, 0);
+      pad.rotation.z = rot;
+      g.add(pad);
+    }
+
+    // Grouser fins on bottom pads
+    for (let i = 5; i <= 17; i++) {
+      const a = (i / PADS) * Math.PI * 2;
+      const gx = rx * Math.cos(a);
+      const gy = -ry + 0.02;
+      const fin = E(new THREE.BoxGeometry(0.04, 0.09, 0.82), lineDimMat);
+      fin.position.set(gx, gy - 0.11, 0);
+      g.add(fin);
+    }
+
+    return g;
+  }
+
+  undercarriage.add(makeTrack(-1.35));
+  undercarriage.add(makeTrack(1.35));
+
+  // ── SWING BODY ────────────────────────────────────────────────────────────
+  const swingBody = new THREE.Group();
+  swingBody.position.y = 0.62;
+  root.add(swingBody);
+
+  // Swing bearing ring
+  const bearing = E(new THREE.CylinderGeometry(0.88, 0.88, 0.12, 24));
+  bearing.position.y = -0.06;
+  swingBody.add(bearing);
+
+  // Main platform (low slab)
+  const platform = E(new THREE.BoxGeometry(3.2, 0.22, 2.4));
+  platform.position.set(-0.1, 0.11, 0);
+  swingBody.add(platform);
+
+  // Left side panel
+  const lPanel = E(new THREE.BoxGeometry(3.0, 0.9, 0.12));
+  lPanel.position.set(-0.1, 0.56, -1.1);
+  swingBody.add(lPanel);
+
+  // Right side panel
+  const rPanel = E(new THREE.BoxGeometry(3.0, 0.9, 0.12));
+  rPanel.position.set(-0.1, 0.56, 1.1);
+  swingBody.add(rPanel);
+
+  // Engine compartment top — stepped
+  const engTop = E(new THREE.BoxGeometry(1.6, 0.5, 2.0));
+  engTop.position.set(-0.85, 0.78, 0.05);
+  swingBody.add(engTop);
+  const engTop2 = E(new THREE.BoxGeometry(1.1, 0.2, 1.9));
+  engTop2.position.set(-0.85, 1.13, 0.05);
+  swingBody.add(engTop2);
+
+  // Louvers on engine cover (detail lines)
+  for (let i = 0; i < 5; i++) {
+    const louver = E(new THREE.BoxGeometry(1.0, 0.03, 0.06), lineDimMat);
+    louver.position.set(-0.88, 0.85 + i * 0.065, -0.7);
+    swingBody.add(louver);
+  }
+
+  // Exhaust stack
+  const exStack = E(new THREE.CylinderGeometry(0.07, 0.09, 1.0, 10));
+  exStack.position.set(-0.55, 1.75, -0.6);
+  swingBody.add(exStack);
+  // Stack cap
+  const exCap = E(new THREE.CylinderGeometry(0.14, 0.08, 0.08, 10));
+  exCap.position.set(-0.55, 2.3, -0.6);
+  swingBody.add(exCap);
+
+  // Counterweight — thick curved slab
+  const cw1 = E(new THREE.BoxGeometry(2.9, 0.85, 0.55));
+  cw1.position.set(-0.7, 0.58, 1.35);
+  swingBody.add(cw1);
+  const cw2 = E(new THREE.CylinderGeometry(1.45, 1.45, 0.85, 16, 1, false, Math.PI, Math.PI));
+  const cw2m = E(new THREE.BoxGeometry(0.01,0.01,0.01), lineDimMat); // placeholder
+  // Arc top of counterweight
+  const cwArc = E(new THREE.CylinderGeometry(1.42, 1.42, 0.2, 12, 1, false, Math.PI * 0.05, Math.PI * 0.9));
+  cwArc.rotation.z = Math.PI / 2;
+  cwArc.position.set(-0.7, 1.05, 1.25);
+  swingBody.add(cwArc);
+
+  // Fuel/hydraulic tank (right side)
+  const tank = E(new THREE.BoxGeometry(1.2, 0.85, 0.42));
+  tank.position.set(-0.55, 0.6, -1.1);
+  swingBody.add(tank);
+  const tankTop = E(new THREE.CylinderGeometry(0.12, 0.12, 0.18, 8));
+  tankTop.position.set(-0.3, 1.08, -1.1);
+  swingBody.add(tankTop);
+
+  // ── CAB ───────────────────────────────────────────────────────────────────
+  const cab = new THREE.Group();
+  cab.position.set(0.55, 0.22, -0.72);
+  swingBody.add(cab);
+
+  // Floor
+  const cabFloor = E(new THREE.BoxGeometry(1.25, 0.1, 1.2));
+  cabFloor.position.y = 0;
+  cab.add(cabFloor);
+
+  // Rear wall
+  const cabRear = E(new THREE.BoxGeometry(1.25, 1.55, 0.08));
+  cabRear.position.set(0, 0.77, 0.56);
+  cab.add(cabRear);
+
+  // Side walls
+  [-0.58, 0.58].forEach(z => {
+    const wall = E(new THREE.BoxGeometry(0.08, 1.5, 1.1));
+    wall.position.set(0, 0.75, z);
+    cab.add(wall);
+  });
+
+  // Front windshield frame (angled)
+  const windFrame = E(new THREE.BoxGeometry(1.18, 0.08, 0.9));
+  windFrame.rotation.x = -0.38;
+  windFrame.position.set(0, 1.4, -0.48);
+  cab.add(windFrame);
+
+  // Front lower panel
+  const frontLow = E(new THREE.BoxGeometry(1.18, 0.6, 0.08));
+  frontLow.position.set(0, 0.3, -0.56);
+  cab.add(frontLow);
+
+  // Roof
+  const roof = E(new THREE.BoxGeometry(1.28, 0.08, 1.15));
+  roof.position.set(0, 1.6, 0);
+  cab.add(roof);
+
+  // Roof overhang (sun visor)
+  const visor = E(new THREE.BoxGeometry(1.26, 0.05, 0.22));
+  visor.position.set(0, 1.63, -0.68);
+  cab.add(visor);
+
+  // Windshield pane (inner, dimmer)
+  const windPane = E(new THREE.BoxGeometry(1.0, 0.75, 0.04), lineDimMat);
+  windPane.rotation.x = -0.38;
+  windPane.position.set(0, 1.12, -0.52);
+  cab.add(windPane);
+
+  // Door handle
+  const handle = E(new THREE.BoxGeometry(0.04, 0.2, 0.06), lineDimMat);
+  handle.position.set(-0.52, 0.65, -0.3);
+  cab.add(handle);
+
+  // Wiper hint
+  const wiper = E(new THREE.BoxGeometry(0.7, 0.03, 0.03), lineDimMat);
+  wiper.rotation.x = -0.38;
+  wiper.position.set(-0.2, 1.18, -0.56);
+  cab.add(wiper);
+
+  // ── BOOM PIVOT MOUNT ──────────────────────────────────────────────────────
+  const boomMount = new THREE.Group();
+  boomMount.position.set(1.25, 0.6, 0.0);
+  swingBody.add(boomMount);
+
+  // Mount plates
+  [-0.22, 0.22].forEach(z => {
+    const mp = E(new THREE.BoxGeometry(0.18, 0.6, 0.14));
+    mp.position.set(0, 0, z);
+    boomMount.add(mp);
+  });
+  // Pin
+  const mountPin = E(new THREE.CylinderGeometry(0.07, 0.07, 0.55, 10));
+  mountPin.rotation.x = Math.PI / 2;
+  boomMount.add(mountPin);
+
+  // ── BOOM ──────────────────────────────────────────────────────────────────
+  const boomPivot = new THREE.Group();
+  boomPivot.position.set(1.25, 0.6, 0);
+  swingBody.add(boomPivot);
+
+  const boom = new THREE.Group();
+  boomPivot.add(boom);
+
+  const BOOM_LEN = 4.2;
+
+  // Two side plates (tapered — wide at base, narrow at tip)
+  [-0.2, 0.2].forEach(z => {
+    // Use CylinderGeometry as tapered shape, then rotate
+    const plate = E(new THREE.CylinderGeometry(0.09, 0.16, BOOM_LEN, 1, 6));
+    plate.rotation.z = Math.PI / 2;
+    plate.position.set(BOOM_LEN / 2, 0, z);
+    boom.add(plate);
+  });
+
+  // Top/bottom web plates
+  [0.13, -0.13].forEach(y => {
+    const web = E(new THREE.BoxGeometry(BOOM_LEN, 0.04, 0.36), lineDimMat);
+    web.position.set(BOOM_LEN / 2, y, 0);
+    boom.add(web);
+  });
+
+  // Gusset plates at base
+  const gusset = E(new THREE.BoxGeometry(0.5, 0.4, 0.45));
+  gusset.position.set(0.25, 0.1, 0);
+  boom.add(gusset);
+
+  // Boom foot pin
+  const boomPin = E(new THREE.CylinderGeometry(0.08, 0.08, 0.5, 10));
+  boomPin.rotation.x = Math.PI / 2;
+  boom.add(boomPin);
+
+  // Tip pin (stick connection)
+  const boomTipPin = E(new THREE.CylinderGeometry(0.07, 0.07, 0.48, 10));
+  boomTipPin.rotation.x = Math.PI / 2;
+  boomTipPin.position.x = BOOM_LEN;
+  boom.add(boomTipPin);
+
+  // Boom hydraulic cylinder (barrel + rod)
+  const boomCylGrp = new THREE.Group();
+  boomCylGrp.position.set(0.4, 0.22, 0);
+  boom.add(boomCylGrp);
+  const boomBarrel = E(new THREE.CylinderGeometry(0.1, 0.1, 2.0, 12));
+  boomBarrel.rotation.z = Math.PI / 2;
+  boomBarrel.position.x = 1.0;
+  boomCylGrp.add(boomBarrel);
+  const boomRod = E(new THREE.CylinderGeometry(0.055, 0.055, 1.4, 10));
+  boomRod.rotation.z = Math.PI / 2;
+  boomRod.position.x = 2.4;
+  boomCylGrp.add(boomRod);
+
+  // ── STICK PIVOT ───────────────────────────────────────────────────────────
+  const stickPivot = new THREE.Group();
+  stickPivot.position.x = BOOM_LEN;
+  boom.add(stickPivot);
+
+  const STICK_LEN = 2.8;
+
+  // Two side plates
+  [-0.17, 0.17].forEach(z => {
+    const plate = E(new THREE.CylinderGeometry(0.065, 0.12, STICK_LEN, 1, 5));
+    plate.rotation.z = Math.PI / 2;
+    plate.position.x = STICK_LEN / 2;
+    plate.position.z = z;
+    stickPivot.add(plate);
+  });
+  [0.1, -0.1].forEach(y => {
+    const web = E(new THREE.BoxGeometry(STICK_LEN, 0.03, 0.3), lineDimMat);
+    web.position.set(STICK_LEN / 2, y, 0);
+    stickPivot.add(web);
+  });
+
+  // Stick pins
+  const stickBasePin = E(new THREE.CylinderGeometry(0.065, 0.065, 0.44, 10));
+  stickBasePin.rotation.x = Math.PI / 2;
+  stickPivot.add(stickBasePin);
+  const stickTipPin = E(new THREE.CylinderGeometry(0.06, 0.06, 0.42, 10));
+  stickTipPin.rotation.x = Math.PI / 2;
+  stickTipPin.position.x = STICK_LEN;
+  stickPivot.add(stickTipPin);
+
+  // Stick hydraulic cylinder
+  const stickCylGrp = new THREE.Group();
+  stickCylGrp.position.set(0.3, 0.14, 0);
+  stickPivot.add(stickCylGrp);
+  const stickBarrel = E(new THREE.CylinderGeometry(0.085, 0.085, 1.5, 12));
+  stickBarrel.rotation.z = Math.PI / 2;
+  stickBarrel.position.x = 0.75;
+  stickCylGrp.add(stickBarrel);
+  const stickRod = E(new THREE.CylinderGeometry(0.048, 0.048, 1.1, 10));
+  stickRod.rotation.z = Math.PI / 2;
+  stickRod.position.x = 1.9;
+  stickCylGrp.add(stickRod);
+
+  // ── BUCKET PIVOT ──────────────────────────────────────────────────────────
+  const bucketPivot = new THREE.Group();
+  bucketPivot.position.x = STICK_LEN;
+  stickPivot.add(bucketPivot);
+
+  // Bucket shell — curved using CylinderGeometry arc
+  const BUCKET_W = 1.05;
+  const bucketShell = E(new THREE.CylinderGeometry(0.62, 0.55, BUCKET_W, 14, 1, false, -0.1, Math.PI * 0.72));
+  bucketShell.rotation.z = -Math.PI * 0.05;
+  bucketShell.rotation.x = Math.PI / 2;
+  bucketShell.position.set(0.18, -0.05, 0);
+  bucketPivot.add(bucketShell);
+
+  // Side plates
+  [-BUCKET_W / 2, BUCKET_W / 2].forEach(z => {
+    const sp = E(new THREE.CircleGeometry(0.6, 12, -0.1, Math.PI * 0.75));
+    sp.rotation.x = Math.PI / 2;
+    sp.position.set(0.18, -0.05, z);
+    bucketPivot.add(sp);
+  });
+
+  // Cutting edge (straight bottom)
+  const edge = E(new THREE.BoxGeometry(0.06, 0.08, BUCKET_W + 0.04));
+  edge.position.set(0.58, -0.58, 0);
+  bucketPivot.add(edge);
+
+  // Teeth (6)
+  for (let i = 0; i < 6; i++) {
+    const t = new THREE.Group();
+    const shank = E(new THREE.BoxGeometry(0.07, 0.18, 0.08));
+    shank.position.y = -0.09;
+    const tip = E(new THREE.CylinderGeometry(0.02, 0.035, 0.14, 6));
+    tip.position.y = -0.25;
+    t.add(shank); t.add(tip);
+    t.position.set(0.58, -0.58, -0.44 + i * 0.175);
+    t.rotation.z = 0.2;
+    bucketPivot.add(t);
+  }
+
+  // Bucket cylinder
+  const bucketCylGrp = new THREE.Group();
+  bucketCylGrp.position.set(-0.1, 0.1, 0);
+  bucketPivot.add(bucketCylGrp);
+  const bucketBarrel = E(new THREE.CylinderGeometry(0.07, 0.07, 0.7, 10));
+  bucketBarrel.rotation.z = Math.PI / 2;
+  bucketBarrel.position.x = 0.35;
+  bucketCylGrp.add(bucketBarrel);
+  const bucketRod = E(new THREE.CylinderGeometry(0.04, 0.04, 0.5, 8));
+  bucketRod.rotation.z = Math.PI / 2;
+  bucketRod.position.x = 0.85;
+  bucketCylGrp.add(bucketRod);
+
+  // ── GROUND ────────────────────────────────────────────────────────────────
+  const groundGeo = new THREE.PlaneGeometry(22, 14, 11, 7);
+  const groundMat = new THREE.LineBasicMaterial({ color: 0x00c8ff, transparent: true, opacity: TINT * 0.1 });
+  const ground = new THREE.LineSegments(new THREE.EdgesGeometry(groundGeo), groundMat);
+  ground.rotation.x = -Math.PI / 2;
+  ground.position.y = -1.22;
+  scene.add(ground);
+
+  // ── ANIMATION ─────────────────────────────────────────────────────────────
+  let cycleT = 0;
+  const CYCLE_SPEED = 0.00065;
+
+  function eio(t) { return t < 0.5 ? 2*t*t : -1+(4-2*t)*t; }
+  function lerp(a, b, t) { return a + (b-a)*t; }
+  function phase(t, s, e) { return Math.max(0, Math.min(1, (t-s)/(e-s))); }
+
+  function animateCycle(p) {
+    // p: 0–1 full cycle
+    // 0.00–0.30  lower boom + reach out
+    // 0.30–0.52  curl bucket (dig)
+    // 0.52–0.68  lift boom + retract stick
+    // 0.68–0.82  swing to dump
+    // 0.82–0.90  open bucket (dump)
+    // 0.90–1.00  return
+
+    boomPivot.rotation.z = lerp(
+      lerp(-0.55, -1.2, eio(phase(p, 0, 0.3))),
+      lerp(-1.2, -0.42, eio(phase(p, 0.52, 0.68))),
+      eio(phase(p, 0.45, 0.68))
+    );
+
+    stickPivot.rotation.z =
+      p < 0.15 ? lerp(0.45, 0.85, eio(phase(p, 0, 0.15))) :
+      p < 0.35 ? lerp(0.85, 1.35, eio(phase(p, 0.15, 0.35))) :
+      p < 0.68 ? lerp(1.35, 0.45, eio(phase(p, 0.52, 0.68))) :
+      0.45;
+
+    bucketPivot.rotation.z =
+      p < 0.35 ? lerp(-0.25, -1.2, eio(phase(p, 0, 0.35))) :
+      p < 0.68 ? -1.2 :
+      p < 0.82 ? lerp(-1.2, 0.5, eio(phase(p, 0.68, 0.82))) :
+      p < 0.9  ? 0.5 :
+                 lerp(0.5, -0.25, eio(phase(p, 0.9, 1.0)));
+
+    swingBody.rotation.y =
+      p < 0.52 ? 0 :
+      p < 0.68 ? lerp(0, -1.25, eio(phase(p, 0.52, 0.68))) :
+      p < 0.88 ? -1.25 :
+                 lerp(-1.25, 0, eio(phase(p, 0.88, 1.0)));
+  }
+
+  // Camera orbit
+  let orbitA = 0;
+
+  function animate() {
+    requestAnimationFrame(animate);
+    cycleT = (cycleT + CYCLE_SPEED) % 1;
+    animateCycle(cycleT);
+
+    orbitA += 0.0008;
+    const r = 14, h = 5.5;
+    camera.position.set(
+      Math.sin(orbitA) * r,
+      h + Math.sin(orbitA * 0.4) * 1.2,
+      Math.cos(orbitA) * r
+    );
+    camera.lookAt(0, 1.5, 0);
+
+    renderer.render(scene, camera);
+  }
+
+  animate();
+})();

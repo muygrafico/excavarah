@@ -18,13 +18,20 @@ html { scroll-behavior: smooth; }
 
 body {
   font-family: var(--font);
-  background: var(--blue-dark);
+  background: #060b18;
   color: var(--white);
   overflow-x: hidden;
 }
 
 /* ── CANVAS ── */
 #blueprint-canvas {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+}
+
+#excavator-canvas {
   position: fixed;
   inset: 0;
   z-index: 0;
